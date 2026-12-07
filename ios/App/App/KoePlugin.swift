@@ -7,7 +7,7 @@ import Capacitor
 /// Koeversion natiiviosa.
 /// 1) Vertailumoottori: oma sijaintikuuntelija ja sama varoituslogiikka kuin selainosassa
 ///    (src/engine-pure.js). Toimii, vaikka iOS pysäyttäisi tai lataisi selainosan uudelleen.
-/// 2) Puhe: AVSpeechSynthesizer äänisessiolla, joka hiljentää muun äänen hetkeksi (toimii lukitulla näytöllä).
+/// 2) Puhe: AVSpeechSynthesizer äänisessiolla, joka pysäyttää muun äänen puheen ajaksi ja antaa sen jatkua (toimii lukitulla näytöllä).
 /// 3) Loki: Documents/koe/native-<ajo>.jsonl (sijainnit, varoitukset, puhe, sovelluksen tila, selainosan hiljaisuus).
 @objc(KoePlugin)
 public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate {
@@ -180,8 +180,10 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         pendingRelease = nil
         let otherBefore = session.isOtherAudioPlaying
         do {
-            // Navigaattorien tapa: musiikki hiljenee (duck), puhuttu sisältö (podcast) keskeytyy hetkeksi.
-            try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+            // Pekan toive 7.12.: ei hiljennystä, vaan muu ääni (musiikki, podcast) pysähtyy varoituksen ajaksi
+            // ja jatkuu sen jälkeen. Ilman sekoitusasetuksia aktivointi keskeyttää muut sovellukset, ja
+            // vapautus notifyOthersOnDeactivation-asetuksella antaa niille luvan jatkaa.
+            try session.setCategory(.playback, mode: .voicePrompt, options: [])
             try session.setActive(true)
         } catch {
             log("audio-err", ["where": "activate", "msg": error.localizedDescription])
