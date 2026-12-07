@@ -3,7 +3,7 @@
 //
 // Kamera on "edessä", kun
 //   - auto liikkuu (nopeus >= MIN_SPEED) ja kulkusuunta tiedetään,
-//   - kamera on enintään warnDistance(nopeus) päässä,
+//   - kamera on enintään warnDistance(nopeus) päässä (600 m, hitaasti 300 m),
 //   - suunta autosta kameraan poikkeaa kulkusuunnasta enintään AHEAD_DEG astetta.
 // Kukin kamera varoitetaan kerran; varoitus palautuu, kun kamera on yli REARM_M päässä.
 
@@ -32,9 +32,10 @@ export const angleDiff = (a, b) => {
   return d > 180 ? 360 - d : d;
 };
 
-/** Varoitusetäisyys nopeuden mukaan: noin 25 s ajomatka, 400–1000 m. */
+/** Varoitusetäisyys (v1-määrittely): 600 m, alle 60 km/h ajaessa 300 m. */
+export const SLOW_SPEED = 60 / 3.6;
 export function warnDistance(speed) {
-  return Math.max(400, Math.min(1000, speed * 25));
+  return speed < SLOW_SPEED ? 300 : 600;
 }
 
 /** Puhuttava etäisyys pyöristettynä 100 metriin. */
@@ -53,9 +54,10 @@ export function phrase(cam, d) {
  * update(loc) -> { warnings: [{ cam, d }], nearest: { cam, d, ahead } | null, heading }
  * loc = { latitude, longitude, speed (m/s|null), bearing (°|null), accuracy }
  */
-export function createEngine(cameras) {
+export function createEngine(cameras, { warned: initial = [] } = {}) {
   let cams = cameras.slice();
-  const warned = new Set();
+  // Varoitetut kamerat voidaan palauttaa (selainosan uudelleenkäynnistys kesken ajon), jotta sama ei toistu.
+  const warned = new Set(initial);
   let prev = null;
 
   function heading(loc) {
@@ -78,6 +80,7 @@ export function createEngine(cameras) {
     setCameras(list) {
       cams = list.slice();
     },
+    warnedIds: () => [...warned],
     update(loc) {
       const hd = heading(loc);
       const sp = speedOf(loc);

@@ -1,15 +1,26 @@
-# Autoilijan kartta
+# Autoilijan kartta (Autokartta)
 
-Mobiilikarttasovellus autoilijalle (nopeuskamerat, levähdysalueet, ruuhkat ja onnettomuudet ajosuunnassa). Nyt työn alla on koeversio.
+Mobiilikarttasovellus autoilijalle: kertoo äänellä edessä olevista nopeuskameroista, onnettomuuksista ja häiriöistä,
+ruuhkista, tietöistä ja levähdysalueista, vain omaan ajosuuntaan. V1 Suomeen, iPhone (TestFlight), Android myöhemmin.
 
-## Koeversio: tuleeko varoitus näyttö lukittuna?
-- **Selainosa** (`src/`, Capacitor-WebView) saa sijainnit taustapaikannuslisäosalta (sama kuin Eräkartoissa), laskee varoitukset (`src/engine-pure.js`) ja pyytää puhetta.
-- **Natiiviosa** (`ios/App/App/KoePlugin.swift`) kuuntelee sijaintia itse ja laskee samat varoitukset. Se on vertailukohta: jos iOS pysäyttää tai lataa selainosan uudelleen taustalla, natiivi huomaa sen (`js-silent`), ja yhteenveto näyttää puuttuneet varoitukset.
-- Puhe tulee natiivin AVSpeechSynthesizerin kautta (pysäyttää musiikin tai podcastin puheen ajaksi, jonka jälkeen se jatkuu). Kumpi moottori puhuu, valitaan sovelluksessa: "Selainosa" on testattava vaihtoehto, "Natiivi" on varasuunnitelma.
-- Lokit: `Documents/koe/js-<ajo>.jsonl` ja `native-<ajo>.jsonl`. Näkyvät Tiedostot-sovelluksessa (Omassa iPhonessa → Autokartta Dev) ja jaettavissa sovelluksesta.
+## Rakenne
+| Osa | Tiedostot |
+|---|---|
+| Ajonäkymä, ajo, asetukset, käyttöönotto | `index.html`, `src/main.js`, `src/style.css`, `src/vendor/suni-ui/` (yhteinen UI-kitti 0.1.1) |
+| Kartta | `src/map.js` (MapLibre + Protomaps-pohjakartta PMTilesinä, `VITE_PMTILES_URL`), `src/icons.js`, `public/fonts`, `public/sprites` |
+| Kameravaroitus | `src/engine-pure.js` (sama logiikka natiivina: `ios/App/App/KoePlugin.swift`) |
+| Muut varoitukset | `src/alerts-pure.js` (onnettomuus/häiriö 20 km + 2 km, ruuhka 10 km, tietyö 2 km, levähdysalue 10 km + 1 km) |
+| Suomen data | `src/fi-pure.js` + `src/live.js` (Digitraffic v2 -tiedotteet ja LAM), `src/places*.js` (suni-data) |
+| Puhe | `KoePlugin.speak` (AVSpeech; muu ääni pysähtyy puheen ajaksi ja jatkuu) |
+| Kehittäjä | `src/dev.js`, `src/log.js`, `src/summary-pure.js`: ajoloki `Documents/koe/`, natiivi kameravertailu, testit |
 
 ## Data
-Nopeusvalvontakamerat OpenStreetMapista (Overpass) käännöksen aikana: `npm run cameras` → `public/cameras.json`. © OpenStreetMapin tekijät, ODbL.
+- Nopeuskamerat ja levähdys-/huoltoalueet: © OpenStreetMapin tekijät (ODbL), suni-datan tuote `suni.autokartta.kohteet/1`
+  (`https://autokartta-data.suniapps.com/v1/kohteet.geojson`, viikoittain). Varakopio käännöksessä: `npm run places`.
+- Liikennetiedotteet, tietyöt ja LAM-mittaukset: Fintraffic / digitraffic.fi, CC 4.0 BY. Ruuhka = 5 min keskinopeus alle
+  50 % vapaasta nopeudesta (sekä liukuva että kiinteä 5 min arvo), vähintään 60 ajon./h.
 
 ## Kehitys
-`npm ci`, `npm test`, `npm run cameras`, `npm run build`, `npx cap sync ios`. iOS-käännös: `.github/workflows/ios.yml` (push `claude/**`-haaraan = käännöstarkistus; käsiajo = TestFlight).
+`npm ci`, `npm test`, `npm run places`, `npm run build`, `npx cap sync ios`. iOS-käännös: `.github/workflows/ios.yml`
+(push `claude/**`-haaraan = käännöstarkistus; commit-viestissä `[testflight]` = TestFlight). GitHub-muuttujat:
+`PMTILES_URL` (pohjakartta, sama kuin Eräkartoissa), valinnainen `PLACES_URL`.

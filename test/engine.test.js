@@ -21,9 +21,10 @@ function drive(engine, fromM, toM, step = 25) {
 test('apufunktiot', () => {
   assert.ok(Math.abs(distance(60, 25, 60.01, 25) - 1112) < 3);
   assert.ok(Math.abs(bearing(60, 25, 61, 25)) < 0.01);
-  assert.equal(warnDistance(10), 400);
-  assert.equal(warnDistance(25), 625);
-  assert.equal(warnDistance(50), 1000);
+  assert.equal(warnDistance(10), 300);
+  assert.equal(warnDistance(16.6), 300);
+  assert.equal(warnDistance(16.7), 600);
+  assert.equal(warnDistance(40), 600);
   assert.equal(phrase({}, 640), 'Nopeuskamera 600 metrin päässä.');
   assert.equal(phrase({ test: true }, 980), 'Testipiste 1 kilometrin päässä.');
 });
@@ -33,7 +34,7 @@ test('varoittaa kerran edessä olevasta kamerasta oikealla etäisyydellä', () =
   const w = drive(e, 0, 2500);
   assert.equal(w.length, 1);
   assert.equal(w[0].id, 'n1');
-  assert.ok(w[0].d <= 625 && w[0].d > 590, `etäisyys ${w[0].d}`);
+  assert.ok(w[0].d <= 600 && w[0].d > 570, `etäisyys ${w[0].d}`);
 });
 
 test('ei varoita takana olevasta eikä paikallaan ollessa', () => {
@@ -63,4 +64,11 @@ test('kulkusuunta lasketaan sijainneista, jos GPS ei anna sitä', () => {
     w.push(...e.update({ latitude: metersNorth(m), longitude: start.lon, speed: null, bearing: null, time: t }).warnings);
   }
   assert.equal(w.length, 1);
+});
+
+test('varoitettu kamera ei toistu uudelleenkäynnistyksen jälkeen', () => {
+  const e = createEngine([cam]);
+  assert.equal(drive(e, 0, 1600).length, 1);
+  const e2 = createEngine([cam], { warned: e.warnedIds() });
+  assert.equal(drive(e2, 1500, 1900).length, 0);
 });

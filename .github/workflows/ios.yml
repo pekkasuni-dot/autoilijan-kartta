@@ -1,6 +1,6 @@
 name: iOS (TestFlight)
 
-# Koeversion iOS-käännös.
+# Autokartan (kehitysversio fi.suni.autokartta.dev) iOS-käännös.
 # - Push claude/**-haaraan: vain käännöstarkistus (ei allekirjoitusta, ei salaisuuksia, ei TestFlightia).
 # - Käsiajo (workflow_dispatch) upload = true, tai push, jonka commit-viestissä on [testflight]:
 #   käännös ja lähetys TestFlightiin.
@@ -56,15 +56,17 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      - name: Nopeuskamerat OpenStreetMapista
+      - name: Kamerat ja levähdysalueet (suni-data, varalla OSM)
         run: |
-          npm run cameras
-          echo "::notice::$(node -e "console.log(require('./public/cameras.json').count)") nopeuskameraa OSM:stä"
+          npm run places | tee places.txt
+          echo "::notice::$(tail -1 places.txt)"
 
       - name: Web-build
         run: npm run build
         env:
           VITE_BUILD: ${{ github.sha }}
+          VITE_PMTILES_URL: ${{ vars.PMTILES_URL }}
+          VITE_PLACES_URL: ${{ vars.PLACES_URL }}
 
       - name: Capacitor sync (pod install)
         run: npx cap sync ios

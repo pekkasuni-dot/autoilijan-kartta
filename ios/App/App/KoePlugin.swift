@@ -4,7 +4,7 @@ import CoreLocation
 import AVFoundation
 import Capacitor
 
-/// Koeversion natiiviosa.
+/// Natiivi vertailuosa (kehitysversiossa: taustakatkojen loki ja vertailulaskenta, päätös 7.12.2026) ja puhe.
 /// 1) Vertailumoottori: oma sijaintikuuntelija ja sama varoituslogiikka kuin selainosassa
 ///    (src/engine-pure.js). Toimii, vaikka iOS pysäyttäisi tai lataisi selainosan uudelleen.
 /// 2) Puhe: AVSpeechSynthesizer äänisessiolla, joka pysäyttää muun äänen puheen ajaksi ja antaa sen jatkua (toimii lukitulla näytöllä).
@@ -341,7 +341,7 @@ struct WarnEngine {
         return d > 180 ? 360 - d : d
     }
 
-    static func warnDistance(_ speed: Double) -> Double { max(400, min(1000, speed * 25)) }
+    static func warnDistance(_ speed: Double) -> Double { speed < 60 / 3.6 ? 300 : 600 }
 
     static func phrase(_ cam: Cam, _ d: Double) -> String {
         let r = max(100, (d / 100).rounded() * 100)

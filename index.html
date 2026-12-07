@@ -2,54 +2,61 @@
 <html lang="fi">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
-    <title>Autoilijan kartta – koe</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <title>Autokartta</title>
   </head>
   <body>
-    <header>
-      <h1>Taustavaroitusten koe</h1>
-      <span id="state">Ei ajoa</span>
-    </header>
+    <div id="map"></div>
 
-    <section class="live">
-      <div><b id="speed">–</b><small>km/h</small></div>
-      <div class="next"><span id="next">–</span><small id="gps"></small></div>
-    </section>
+    <!-- Seuraava varoitus (ylhäällä). Ei painettavaa ajon aikana. -->
+    <div id="next" class="next" aria-live="polite">
+      <span id="nextIcon"></span>
+      <div class="next-txt"><b id="nextTitle">Ei varoituksia edessä</b><small id="nextSub"></small></div>
+      <b id="nextDist" class="next-dist"></b>
+    </div>
+    <p id="flash" class="flash" hidden></p>
 
-    <button id="drive" class="big">Aloita ajo</button>
-    <p id="flash" hidden></p>
+    <button id="recenter" class="gbtn map-btn" hidden aria-label="Seuraa sijaintia">◎</button>
+    <div id="credit" class="credit">© OpenStreetMap · Fintraffic</div>
 
-    <section>
-      <h2>Kuka puhuu</h2>
-      <div class="seg">
-        <button data-mode="js">Selainosa (testattava)</button>
-        <button data-mode="native">Natiivi (varalla)</button>
+    <!-- Alhaalla kaksi isoa painiketta ja valikko. -->
+    <nav class="bar">
+      <button id="btnSound" class="big" aria-pressed="true"><span id="soundIco">🔊</span> <span id="soundTxt">Äänet</span></button>
+      <button id="btnAhead" class="big">Edessä</button>
+      <button id="btnMenu" class="big menu" aria-label="Valikko">☰</button>
+    </nav>
+
+    <!-- Alaikkuna (suni-ui .sheet): Edessä-lista, valikko, kohteen tiedot, kehittäjä. -->
+    <section id="sheet" class="sheet glass" hidden>
+      <div class="sheet-head">
+        <button class="gbtn-sm sheet-back" id="sheetBack" hidden aria-label="Takaisin">‹</button>
+        <h2 class="sheet-title" id="sheetTitle"></h2>
+        <button class="gbtn-sm sheet-close" id="sheetClose" aria-label="Sulje">✕</button>
       </div>
-      <p class="hint">Molemmat laskevat varoitukset ja kirjaavat ne lokiin. Valittu antaa äänen.</p>
+      <div class="sheet-body" id="sheetBody"></div>
     </section>
 
-    <section>
-      <h2>Testit</h2>
-      <button id="t30">Testivaroitus 30 s päästä</button>
-      <button id="tpoint">Lisää testipiste tähän</button>
-      <button id="tclear" class="ghost">Poista testipisteet</button>
-      <p class="hint" id="cams"></p>
+    <!-- Käyttöönotto: kolme näyttöä ennen lupia. -->
+    <section id="onboard" class="onboard" hidden>
+      <div class="ob-page" data-page="0">
+        <div class="ob-ico">🚗</div>
+        <h1>Autokartta</h1>
+        <p>Kertoo äänellä edessä olevista nopeuskameroista, onnettomuuksista, ruuhkista, tietöistä ja levähdysalueista. Vain omaan ajosuuntaan, ei taakse jääneistä.</p>
+      </div>
+      <div class="ob-page" data-page="1" hidden>
+        <div class="ob-ico">📍</div>
+        <h1>Sijainti myös taustalla</h1>
+        <p>Varoitukset tulevat myös, kun näyttö on lukittu tai käytät toista sovellusta. Siksi sovellus pyytää sijaintia "Aina". Sijainti käsitellään vain puhelimessa, eikä ajohistoriaa lähetetä minnekään.</p>
+      </div>
+      <div class="ob-page" data-page="2" hidden>
+        <div class="ob-ico">🔊</div>
+        <h1>Ääni</h1>
+        <p>Musiikki tai podcast pysähtyy varoituksen ajaksi ja jatkuu sen jälkeen. Puhelin telineeseen ja latausjohto kiinni, niin sovellukseen ei tarvitse koskea ajon aikana.</p>
+      </div>
+      <button id="obNext" class="btn primary ob-btn">Jatka</button>
     </section>
 
-    <section>
-      <h2>Ajon jälkeen</h2>
-      <button id="sum">Näytä yhteenveto</button>
-      <div id="summary"></div>
-      <button id="share">Jaa lokit</button>
-    </section>
-
-    <section>
-      <h2>Loki <label class="hint"><input type="checkbox" id="showPos" /> sijainnit</label></h2>
-      <div id="log"></div>
-    </section>
-    <footer class="hint">Kameradata © OpenStreetMapin tekijät (ODbL) · <span id="build"></span></footer>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

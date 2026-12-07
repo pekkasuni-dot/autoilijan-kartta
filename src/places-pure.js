@@ -1,0 +1,46 @@
+// Kiinteä data (sopimus suni.autokartta.kohteet/1, suni-data): nopeuskamerat ja levähdys-/huoltoalueet.
+// Tuntemattomat kentät ja lajit ohitetaan (sopimuksen versiointisääntö).
+
+export const SCHEMA = 'suni.autokartta.kohteet/1';
+export const MIN_FEATURES = 500;
+export const MAX_AGE_MS = 7 * 24 * 3600 * 1000; // päivitys kerran viikossa
+
+const PALVELU = { wc: 'WC', polttoaine: 'polttoaine', ruoka: 'ruokailu', kahvila: 'kahvila' };
+
+/** Kelpaako tiedosto käyttöön (oikea sopimus ja riittävästi kohteita). */
+export function isValidPlaces(fc) {
+  return fc?.schema === SCHEMA && Array.isArray(fc.features) && fc.features.length >= MIN_FEATURES;
+}
+
+/** -> { cameras: [{ id, lat, lon }], places: [kohde (alerts-pure)] , generated } */
+export function parsePlaces(fc) {
+  const cameras = [];
+  const places = [];
+  for (const f of fc?.features || []) {
+    const c = f?.geometry?.coordinates;
+    const p = f?.properties || {};
+    if (f?.geometry?.type !== 'Point' || !Array.isArray(c)) continue;
+    const [lon, lat] = c;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (p.laji === 'nopeuskamera') {
+      cameras.push({ id: p.osm || `k${f.id}`, lat, lon });
+    } else if (p.laji === 'levahdysalue' || p.laji === 'huoltoalue') {
+      const kind = p.laji === 'levahdysalue' ? 'rest' : 'services';
+      const services = (p.palvelut || []).map((x) => PALVELU[x]).filter(Boolean);
+      places.push({
+        key: `osm:${p.osm || f.id}`,
+        kind,
+        pts: [[lat, lon]],
+        bearing: null,
+        road: null,
+        name: p.nimi || null,
+        title: p.nimi || (kind === 'rest' ? 'Levähdysalue' : 'Huoltoalue'),
+        text: services.length ? `Palvelut: ${services.join(', ')}` : '',
+        start: null,
+        end: null,
+        source: 'OpenStreetMap',
+      });
+    }
+  }
+  return { cameras, places, generated: fc?.generated || null };
+}

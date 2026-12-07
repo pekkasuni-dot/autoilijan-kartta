@@ -1,6 +1,7 @@
 node_modules/
 dist/
 public/cameras.json
+public/kohteet.geojson
 ios/App/App/public/
 ios/App/App/capacitor.config.json
 ios/App/App/config.xml

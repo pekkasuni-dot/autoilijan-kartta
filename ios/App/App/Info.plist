@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Sijaintia käytetään varoittamaan edessä olevista nopeuskameroista.</string>
+	<string>Sijaintia käytetään varoittamaan edessä olevista nopeuskameroista, onnettomuuksista, ruuhkista ja tietöistä.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Sijaintia käytetään varoituksiin myös silloin, kun näyttö on lukittu.</string>
 	<key>UIBackgroundModes</key>
