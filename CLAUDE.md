@@ -6,3 +6,4 @@
 - Aja `npm test` ennen pushia.
 - Kerro raportissa, onko muutos verkko- (`src/`, `index.html`) vai natiivipuolta (`ios/`, Info.plist, lisäosat). Koeversiossa ei ole OTA-päivityksiä, joten kaikki muutokset vaativat uuden TestFlight-käännöksen.
 - Salaisuuksia ei koskaan keskusteluun, koodiin eikä lokeihin. Älä koske Pekan muiden sovellusten repoihin.
+- TestFlight: käsiajo `ios.yml` (upload = true) tai push `claude/**`-haaraan commitilla, jonka viestissä on `[testflight]`. Bundle-tunniste `fi.suni.autokartta.dev` ("Autokartta Dev").
