@@ -22,19 +22,25 @@ const MIRRORS = [
 
 async function fetchOverpass() {
   let lastErr;
-  for (const url of MIRRORS) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'autoilijan-kartta-koe/0.1' },
-        body: 'data=' + encodeURIComponent(QUERY),
-        signal: AbortSignal.timeout(180_000),
-      });
-      if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-      return await res.json();
-    } catch (e) {
-      lastErr = e;
-      console.warn(String(e));
+  // Overpass on välillä ruuhkainen (502/504): kolme kierrosta, tauko välissä.
+  for (let round = 0; round < 3; round++) {
+    if (round) await new Promise((r) => setTimeout(r, 30_000 * round));
+    for (const url of MIRRORS) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'autoilijan-kartta-koe/0.1' },
+          body: 'data=' + encodeURIComponent(QUERY),
+          signal: AbortSignal.timeout(180_000),
+        });
+        if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+        const json = JSON.parse(await res.text());
+        if (!Array.isArray(json.elements)) throw new Error(`${url}: ei elements-kenttää`);
+        return json;
+      } catch (e) {
+        lastErr = e;
+        console.warn(String(e));
+      }
     }
   }
   throw lastErr;
@@ -60,7 +66,8 @@ for (const el of data.elements) {
 // enforcement=maxspeed -relaatiot: jäsen "device" on kamera; jos sitä ei ole, käytetään "from"-jäsentä.
 for (const el of data.elements) {
   if (el.type !== 'relation') continue;
-  const m = el.members.find((x) => x.type === 'node' && x.role === 'device') || el.members.find((x) => x.type === 'node' && x.role === 'from');
+  const m =
+    el.members.find((x) => x.type === 'node' && x.role === 'device') || el.members.find((x) => x.type === 'node' && x.role === 'from');
   const n = m && nodes.get(m.ref);
   if (n) add(`r${el.id}`, n.lat, n.lon, dirOf(n.tags));
 }
