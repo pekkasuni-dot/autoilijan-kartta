@@ -2,7 +2,8 @@ name: iOS (TestFlight)
 
 # Koeversion iOS-käännös.
 # - Push claude/**-haaraan: vain käännöstarkistus (ei allekirjoitusta, ei salaisuuksia, ei TestFlightia).
-# - Käsiajo (workflow_dispatch) upload = true: käännös ja lähetys TestFlightiin.
+# - Käsiajo (workflow_dispatch) upload = true, tai push, jonka commit-viestissä on [testflight]:
+#   käännös ja lähetys TestFlightiin.
 #   Tarvitsee salaisuudet APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (samat kuin Eräkartoissa)
 #   ja App Store Connectissa sovelluksen, jonka bundle-tunniste on fi.suni.autokartta.dev.
 # macOS-minuutit kuluttavat ilmaiskiintiötä 10-kertaisesti, joten tarkistus ajetaan vain, kun iOS-koodi
@@ -11,7 +12,7 @@ name: iOS (TestFlight)
 on:
   push:
     branches: ['claude/**']
-    paths: ['ios/**', 'src/**', 'index.html', 'package*.json', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/**', 'scripts/**', 'index.html', 'package*.json', '.github/workflows/ios.yml']
   workflow_dispatch:
     inputs:
       upload:
@@ -32,7 +33,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     env:
-      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+      UPLOAD: ${{ (github.event_name == 'workflow_dispatch' && inputs.upload) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]')) }}
     steps:
       - uses: actions/checkout@v5
         with:

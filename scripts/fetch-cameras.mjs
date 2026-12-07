@@ -1,7 +1,7 @@
 // Hakee Suomen nopeusvalvontakamerat OpenStreetMapista (Overpass) tiedostoon public/cameras.json.
 // Ajetaan käännöksen yhteydessä (ios.yml). Data © OpenStreetMapin tekijät, ODbL.
 // Muoto: { source, fetched, count, cameras: [[id, lat, lon, dir|null], ...] }
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const QUERY = `[out:json][timeout:120];
 area["ISO3166-1"="FI"][admin_level=2]->.fi;
@@ -75,5 +75,6 @@ const out = {
   cameras: [...cams.values()],
 };
 if (out.count < 100) throw new Error(`Liian vähän kameroita (${out.count}), jotain meni vikaan`);
+mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../public/cameras.json', import.meta.url), JSON.stringify(out));
 console.log(`public/cameras.json: ${out.count} kameraa`);
