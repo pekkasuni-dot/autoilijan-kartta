@@ -24,6 +24,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
 
     private var manager: CLLocationManager?
     private let synth = AVSpeechSynthesizer()
+    private var pendingRelease: DispatchWorkItem?
     private var engine = WarnEngine(cameras: [])
     private var baseCameras: [Cam] = []
     private var driveId: String?
@@ -36,6 +37,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
 
     override public func load() {
         synth.delegate = self
+        synth.usesApplicationAudioSession = true
         baseCameras = KoePlugin.loadBundledCameras()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(appBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -174,28 +176,55 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
 
     private func say(_ text: String, by: String, cam: String) {
         let session = AVAudioSession.sharedInstance()
+        pendingRelease?.cancel()
+        pendingRelease = nil
+        let otherBefore = session.isOtherAudioPlaying
         do {
+            // Navigaattorien tapa: musiikki hiljenee (duck), puhuttu sisältö (podcast) keskeytyy hetkeksi.
             try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
             try session.setActive(true)
         } catch {
-            log("audio-err", ["msg": error.localizedDescription])
+            log("audio-err", ["where": "activate", "msg": error.localizedDescription])
         }
         let u = AVSpeechUtterance(string: text)
         u.voice = AVSpeechSynthesisVoice(language: "fi-FI")
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         synth.speak(u)
-        log("speak", ["text": text, "by": by, "cam": cam, "app": appState()])
+        log("speak", ["text": text, "by": by, "cam": cam, "app": appState(), "otherAudio": otherBefore])
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         log("speak-done", ["text": utterance.speechString, "app": appState()])
-        if !synthesizer.isSpeaking {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        releaseAudioSoon()
+    }
+
+    /// Vapauttaa äänisession puheen jälkeen, jotta muut sovellukset (Spotify) jatkavat.
+    /// didFinish-kutsun aikana isSpeaking on usein vielä true, joten vapautus tehdään pienen viiveen jälkeen;
+    /// aiemmin vapautus jäi siksi tekemättä ja Spotify jäi tauolle.
+    private func releaseAudioSoon() {
+        pendingRelease?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            if self.synth.isSpeaking { return self.releaseAudioSoon() }
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setActive(false, options: .notifyOthersOnDeactivation)
+                self.log("audio-released", ["app": self.appState()])
+            } catch {
+                self.log("audio-err", ["where": "release", "msg": error.localizedDescription])
+            }
+            // Tarkistus: soiko muu ääni taas hetken kuluttua?
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                self.log("audio-after", ["otherAudio": session.isOtherAudioPlaying])
+            }
         }
+        pendingRelease = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         log("speak-cancel", ["text": utterance.speechString])
+        releaseAudioSoon()
     }
 
     @objc private func audioInterrupted(_ n: Notification) {
