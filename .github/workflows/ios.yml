@@ -44,6 +44,15 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Xcode 26 (App Store vaatii iOS 26 SDK:n)
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)
+          [ -n "$X" ] || { echo "::error::Koneella ei ole Xcode 26:ta"; exit 1; }
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
       - run: npm ci
       - run: npm test
 
