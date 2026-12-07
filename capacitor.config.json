@@ -1,5 +1,5 @@
 {
-  "appId": "fi.suni.autokartta.koe",
-  "appName": "Autokartta koe",
+  "appId": "fi.suni.autokartta.dev",
+  "appName": "Autokartta Dev",
   "webDir": "dist"
 }

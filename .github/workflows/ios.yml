@@ -4,7 +4,7 @@ name: iOS (TestFlight)
 # - Push claude/**-haaraan: vain käännöstarkistus (ei allekirjoitusta, ei salaisuuksia, ei TestFlightia).
 # - Käsiajo (workflow_dispatch) upload = true: käännös ja lähetys TestFlightiin.
 #   Tarvitsee salaisuudet APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (samat kuin Eräkartoissa)
-#   ja App Store Connectissa sovelluksen, jonka bundle-tunniste on fi.suni.autokartta.koe.
+#   ja App Store Connectissa sovelluksen, jonka bundle-tunniste on fi.suni.autokartta.dev.
 # macOS-minuutit kuluttavat ilmaiskiintiötä 10-kertaisesti, joten tarkistus ajetaan vain, kun iOS-koodi
 # tai sovelluksen koodi muuttuu.
 
