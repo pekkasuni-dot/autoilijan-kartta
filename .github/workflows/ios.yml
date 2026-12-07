@@ -48,7 +48,9 @@ jobs:
       - run: npm test
 
       - name: Nopeuskamerat OpenStreetMapista
-        run: npm run cameras
+        run: |
+          npm run cameras
+          echo "::notice::$(node -e "console.log(require('./public/cameras.json').count)") nopeuskameraa OSM:stä"
 
       - name: Web-build
         run: npm run build
