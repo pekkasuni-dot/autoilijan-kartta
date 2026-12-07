@@ -7,7 +7,8 @@ import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { KIND_STYLE, drawIcon } from './icons.js';
 
-export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || '';
+// Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
+export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
 const BG = '#0b1630';
 const base = new URL('.', location.href).href;
 

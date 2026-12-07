@@ -23,4 +23,4 @@ ruuhkista, tietöistä ja levähdysalueista, vain omaan ajosuuntaan. V1 Suomeen,
 ## Kehitys
 `npm ci`, `npm test`, `npm run places`, `npm run build`, `npx cap sync ios`. iOS-käännös: `.github/workflows/ios.yml`
 (push `claude/**`-haaraan = käännöstarkistus; commit-viestissä `[testflight]` = TestFlight). GitHub-muuttujat:
-`PMTILES_URL` (pohjakartta, sama kuin Eräkartoissa), valinnainen `PLACES_URL`.
+valinnaiset `PMTILES_URL` (oletus: Eräkarttojen koko Suomen pohjakartta) ja `PLACES_URL`.
