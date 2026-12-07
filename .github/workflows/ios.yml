@@ -1,0 +1,134 @@
+name: iOS (TestFlight)
+
+# Koeversion iOS-käännös.
+# - Push claude/**-haaraan: vain käännöstarkistus (ei allekirjoitusta, ei salaisuuksia, ei TestFlightia).
+# - Käsiajo (workflow_dispatch) upload = true: käännös ja lähetys TestFlightiin.
+#   Tarvitsee salaisuudet APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (samat kuin Eräkartoissa)
+#   ja App Store Connectissa sovelluksen, jonka bundle-tunniste on fi.suni.autokartta.koe.
+# macOS-minuutit kuluttavat ilmaiskiintiötä 10-kertaisesti, joten tarkistus ajetaan vain, kun iOS-koodi
+# tai sovelluksen koodi muuttuu.
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['ios/**', 'src/**', 'index.html', 'package*.json', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Lähetä TestFlightiin'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Nopeuskamerat OpenStreetMapista
+        run: npm run cameras
+
+      - name: Web-build
+        run: npm run build
+        env:
+          VITE_BUILD: ${{ github.sha }}
+
+      - name: Capacitor sync (pod install)
+        run: npx cap sync ios
+
+      - name: Kirjoita App Store Connect -avain
+        if: env.UPLOAD == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          [ -n "$ASC_KEY_ID" ] || { echo "::error::Salaisuus ASC_KEY_ID puuttuu repon asetuksista"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Archive
+        working-directory: ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -workspace App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="$TEAM" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E "error:|\*\* ARCHIVE FAILED" "$RUNNER_TEMP/archive.log" \
+                | sort -u | head -12 | while IFS= read -r l; do echo "::error::${l:0:400}"; done
+              tail -n 15 "$RUNNER_TEMP/archive.log" | while IFS= read -r l; do echo "::warning::${l:0:300}"; done
+              exit 1
+            }
+          grep -E "warning:.*(KoePlugin|MainViewController)" "$RUNNER_TEMP/archive.log" | sort -u | head -10 || true
+          echo "::notice::Käännös onnistui"
+
+      - name: Vie TestFlightiin
+        if: env.UPLOAD == 'true'
+        working-directory: ios/App
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${TEAM}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > "$RUNNER_TEMP/export.log" 2>&1 || {
+              grep -E "error:|EXPORT FAILED|Provisioning|No profile|No signing|upload" "$RUNNER_TEMP/export.log" \
+                | sort -u | head -8 | while IFS= read -r l; do echo "::error::${l:0:400}"; done
+              tail -n 15 "$RUNNER_TEMP/export.log" | while IFS= read -r l; do echo "::warning::${l:0:300}"; done
+              exit 1
+            }
+          echo "::notice::Build ${{ github.run_number }} lähetetty TestFlightiin (käsittely kestää ~10-20 min)"
+
+      - name: Poista avain
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

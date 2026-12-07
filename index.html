@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Autoilijan kartta – koe</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Taustavaroitusten koe</h1>
+      <span id="state">Ei ajoa</span>
+    </header>
+
+    <section class="live">
+      <div><b id="speed">–</b><small>km/h</small></div>
+      <div class="next"><span id="next">–</span><small id="gps"></small></div>
+    </section>
+
+    <button id="drive" class="big">Aloita ajo</button>
+    <p id="flash" hidden></p>
+
+    <section>
+      <h2>Kuka puhuu</h2>
+      <div class="seg">
+        <button data-mode="js">Selainosa (testattava)</button>
+        <button data-mode="native">Natiivi (varalla)</button>
+      </div>
+      <p class="hint">Molemmat laskevat varoitukset ja kirjaavat ne lokiin. Valittu antaa äänen.</p>
+    </section>
+
+    <section>
+      <h2>Testit</h2>
+      <button id="t30">Testivaroitus 30 s päästä</button>
+      <button id="tpoint">Lisää testipiste tähän</button>
+      <button id="tclear" class="ghost">Poista testipisteet</button>
+      <p class="hint" id="cams"></p>
+    </section>
+
+    <section>
+      <h2>Ajon jälkeen</h2>
+      <button id="sum">Näytä yhteenveto</button>
+      <div id="summary"></div>
+      <button id="share">Jaa lokit</button>
+    </section>
+
+    <section>
+      <h2>Loki <label class="hint"><input type="checkbox" id="showPos" /> sijainnit</label></h2>
+      <div id="log"></div>
+    </section>
+    <footer class="hint">Kameradata © OpenStreetMapin tekijät (ODbL) · <span id="build"></span></footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

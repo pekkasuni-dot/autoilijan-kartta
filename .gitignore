@@ -1,0 +1,11 @@
+node_modules/
+dist/
+public/cameras.json
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/App/Pods/
+ios/App/Podfile.lock
+*.xcuserstate
+xcuserdata/
+.DS_Store
