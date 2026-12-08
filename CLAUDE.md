@@ -3,6 +3,7 @@
 - Vastaa suomeksi, lyhyesti, tulos ensin. Pekka lukee puhelimelta eikä ole ohjelmoija.
 - Tila nyt: **v1 Suomeen** (haara `claude/project-thread-0d1zgk`, pohjana koeversio). Määrittely: projektin v1-määrittely (Claude Doc). Koeajon (7.12.) perusteella ei natiivia varoitusmoottoria; ajoloki ja natiivi kameravertailu pysyvät kehitysversiossa (Valikko > Kehittäjä).
 - Kiinteä data (kamerat, levähdysalueet) tulee suni-datasta (sopimus `suni.autokartta.kohteet/1`), varakopio sovelluksen mukana (`npm run places`). Reaaliaikainen data suoraan Digitrafficista (`src/live.js`); oma Worker myöhemmin (kameravaroituksen maakytkin ennen julkista jakelua).
+- Tien nopeusrajoitus (1.3): OSM maxspeed haetaan ajon aikana Overpassista ympäriltä (`src/limits.js`, talvirajoitus 15.10.–15.4. arviona). Myöhemmin voi siirtyä suni-dataan. Puhelun aikana natiivi puhe ja piippaus ovat hiljaa (CallKit, KoePlugin).
 - Jokainen tehtävä omaan `claude/<aihe>`-haaraan. PR, yhdistäminen ja TestFlight-julkaisu vain Pekan pyynnöstä.
 - Aja `npm test` ennen pushia.
 - Kerro raportissa, onko muutos verkko- (`src/`, `index.html`) vai natiivipuolta (`ios/`, Info.plist, lisäosat). Koeversiossa ei ole OTA-päivityksiä, joten kaikki muutokset vaativat uuden TestFlight-käännöksen.

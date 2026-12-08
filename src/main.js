@@ -16,6 +16,8 @@ import { createAlerts, trackHeading, pushTrack, aheadOf, showDist, KINDS, LIST_M
 import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
+import { limitAt, limitsStatus } from './limits.js';
+import { overspeed } from './limits-pure.js';
 import { createMap } from './map.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { log, openLog } from './log.js';
@@ -33,11 +35,29 @@ export const Koe = registerPlugin('Koe', {
     async volume() {
       return { volume: 1, route: 'web' };
     },
+    async setAudio() {},
+    async callState() {
+      return { inCall: false };
+    },
+    async beep() {
+      try {
+        const ac = new AudioContext();
+        for (const t of [0, 0.21]) {
+          const o = ac.createOscillator();
+          o.frequency.value = 1000;
+          o.connect(ac.destination);
+          o.start(ac.currentTime + t);
+          o.stop(ac.currentTime + t + 0.12);
+        }
+      } catch {
+        /* ei ääntä */
+      }
+    },
     async addListener() {
       return { remove() {} };
     },
     async speak({ text }) {
-      speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'fi-FI' }));
+      speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'fi-FI', volume: prefs.voiceVolume }));
     },
   }),
 });
@@ -71,6 +91,12 @@ const DEFAULT_PREFS = {
   onlySpeeding: true, // kameran ääni vain, jos ajat yli rajoituksen (kun rajoitus tiedetään)
   warnDist: 0, // 0 = Auto, muuten 250/500/750/1000 m
   autoStart: true,
+  limitBeep: true, // äänimerkki, kun nopeus ylittää tien rajoituksen + marginaalin
+  margin: 3, // 0 = tarkka, 3 tai 5 km/h
+  keepAwake: true, // näyttö ei lukitu, kun sovellus on auki
+  gpsWarn: true, // varoitus, kun GPS-signaali katoaa ajon aikana
+  voiceVolume: 1, // varoitusten voimakkuus suhteessa puhelimen äänenvoimakkuuteen
+  northUp: false, // kartta pohjoinen ylös (muuten kulkusuunta ylös)
   restTypes: { rest: true, services: true, fuel: true },
 };
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
@@ -94,6 +120,11 @@ export const S = {
   stillSince: null,
   watcherId: null,
   polling: false,
+  roadLimit: null, // tien rajoitus km/h (OSM), jos tiedossa
+  over: false, // ylinopeus (rajoitus + marginaali)
+  lastBeep: 0,
+  goodFixAt: 0, // viimeisin riittävän tarkka sijainti
+  gpsLost: false,
   mode: ls.get('mode', 'js'), // 'js' | 'native': kumpi moottori puhuu (kehitysversion vertailu)
 };
 let engine = createEngine([], { fixedDistance });
@@ -158,6 +189,9 @@ export async function startDrive({ resumed = false } = {}) {
   setAllItems();
   ls.set('driving', true);
   S.stillSince = null;
+  S.gpsLost = false;
+  S.over = false;
+  if (!resumed) S.lastLoc = null;
   await openLog(driveId);
   log(resumed ? 'drive-resume' : 'drive-start', { mode: S.mode, cams: S.cameras.length, build: BUILD });
   await Koe.start({ driveId, mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch((e) => log('err', { where: 'Koe.start', msg: String(e) }));
@@ -166,7 +200,6 @@ export async function startDrive({ resumed = false } = {}) {
       { backgroundTitle: 'Autokartta', backgroundMessage: 'Varoitukset ovat päällä', requestPermissions: true, stale: false, distanceFilter: 0 },
       onLocation,
     );
-    KeepAwake.keepAwake().catch(() => {});
   } else if (navigator.geolocation) {
     S.watcherId = navigator.geolocation.watchPosition(
       (g) => onLocation({ latitude: g.coords.latitude, longitude: g.coords.longitude, speed: g.coords.speed, bearing: g.coords.heading, accuracy: g.coords.accuracy, time: g.timestamp }),
@@ -186,7 +219,6 @@ export async function stopDrive({ auto = false } = {}) {
     else navigator.geolocation.clearWatch(S.watcherId);
   }
   S.watcherId = null;
-  if (native) KeepAwake.allowSleep().catch(() => {});
   await Koe.stop().catch(() => {});
   if (auto) flash('Ajo päättyi: auto on seissyt 10 minuuttia.');
   render();
@@ -213,15 +245,22 @@ function onLocation(loc, err) {
   const lat = loc.latitude;
   const lon = loc.longitude;
   S.lastLoc = { ...loc, recv: now, speedEst: r.speed, heading: r.heading };
+  if (loc.accuracy == null || loc.accuracy <= GPS_BAD_ACC) S.goodFixAt = now;
+  if (S.gpsLost && now - S.goodFixAt < 1000) gpsBack(now);
+
+  // Tien nopeusrajoitus ja ylinopeuden äänimerkki.
+  const kmh = Math.round((r.speed ?? 0) * 3.6);
+  updateLimit({ lat: loc.latitude, lon: loc.longitude, heading: r.heading, kmh, now });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
-  const kmh = Math.round((r.speed ?? 0) * 3.6);
   for (const w of r.warnings) {
     const text = phrase(w.cam, w.d);
     const say = S.mode === 'js' && (prefs.camera || w.cam.test);
     // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
-    const quiet = prefs.onlySpeeding && !w.cam.test && w.cam.limit != null && kmh <= w.cam.limit;
-    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: w.cam.limit ?? null });
+    // Kameran oma rajoitus ensin, muuten tien rajoitus.
+    const lim = w.cam.limit ?? S.roadLimit;
+    const quiet = prefs.onlySpeeding && !w.cam.test && lim != null && kmh <= lim;
+    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: w.cam.limit ?? null, road: S.roadLimit });
     if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.limit ?? null }, w.d, w.cam.id, { quiet });
   }
 
@@ -266,9 +305,63 @@ function onLocation(loc, err) {
   } else S.stillSince = null;
 
   mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
+  renderSpeedo(kmh);
   mapView?.setHeading(hd);
   renderNext();
   if (sheetMode === 'ahead') renderAhead();
+}
+
+// ---------- Nopeusrajoitus ----------
+const BEEP_REPEAT_MS = 15000;
+function updateLimit({ lat, lon, heading, kmh, now }) {
+  const limit = heading != null || S.roadLimit != null ? limitAt({ lat, lon, heading, now }) : null;
+  if (limit !== S.roadLimit) log('limit', { limit, kmh });
+  S.roadLimit = limit;
+  const over = overspeed(S.over, kmh, limit, prefs.margin);
+  if (over && !S.over) log('over', { kmh, limit, margin: prefs.margin });
+  S.over = over;
+  if (over && prefs.sound && prefs.limitBeep && now - S.lastBeep > BEEP_REPEAT_MS) {
+    S.lastBeep = now;
+    Koe.beep({ reason: `${kmh}/${limit}` }).catch((e) => log('err', { where: 'beep', msg: String(e) }));
+  }
+  if (!over) S.lastBeep = 0; // uusi ylitys piippaa heti
+}
+
+function renderSpeedo(kmh) {
+  if (document.hidden) return;
+  const on = isDriving() && !!S.lastLoc;
+  $('speedo').hidden = !on;
+  if (!on) return;
+  $('speedNow').textContent = String(kmh ?? Math.round((S.lastLoc.speedEst ?? 0) * 3.6));
+  $('limitSign').hidden = S.roadLimit == null;
+  $('limitSign').textContent = S.roadLimit ?? '';
+  $('speedo').classList.toggle('over', S.over);
+}
+
+// ---------- GPS-signaali ----------
+const GPS_LOST_MS = 15000;
+const GPS_BAD_ACC = 100;
+function checkGps() {
+  if (!isDriving() || !S.lastLoc || S.gpsLost) return;
+  const now = Date.now();
+  // Vain ajossa (yli 18 km/h viimeksi): pysäköitynä signaalin heikkous ei haittaa.
+  if ((S.lastLoc.speedEst ?? 0) < MIN_SPEED) return;
+  if (now - S.lastLoc.recv < GPS_LOST_MS && now - S.goodFixAt < GPS_LOST_MS) return;
+  S.gpsLost = now;
+  log('gps-lost', { sinceFix: now - S.goodFixAt, sinceLoc: now - S.lastLoc.recv, acc: Math.round(S.lastLoc.accuracy ?? -1) });
+  if (prefs.gpsWarn && prefs.sound) Koe.speak({ text: 'GPS-signaali katosi. Varoitukset ovat tauolla.', by: 'js', cam: 'gps' }).catch(() => {});
+  renderNext();
+}
+function gpsBack(now) {
+  log('gps-back', { lostMs: now - S.gpsLost });
+  S.gpsLost = false;
+  if (prefs.gpsWarn) flash('GPS-signaali palasi.', 4000);
+  renderNext();
+}
+
+function applyKeepAwake() {
+  if (!native) return;
+  (prefs.keepAwake ? KeepAwake.keepAwake() : KeepAwake.allowSleep()).catch(() => {});
 }
 
 function announce(text, item, d, id, { quiet = false } = {}) {
@@ -319,6 +412,14 @@ function renderNext() {
   const it = alerting ? S.next.item : top?.item;
   // Varoituksen aikana etäisyys päivittyy, jos kohde on yhä edessä.
   const d = alerting ? S.lastAhead.find((x) => x.item.key === S.next.item.key)?.d ?? null : top?.d;
+  card.classList.toggle('gps', isDriving() && S.gpsLost && prefs.gpsWarn);
+  if (isDriving() && S.gpsLost && prefs.gpsWarn) {
+    $('nextIcon').innerHTML = '';
+    $('nextTitle').textContent = 'GPS-signaali puuttuu';
+    $('nextSub').textContent = 'Varoitukset jatkuvat, kun sijainti löytyy';
+    $('nextDist').textContent = '';
+    return;
+  }
   if (!isDriving()) {
     $('nextIcon').innerHTML = '';
     $('nextTitle').textContent = 'Ajo ei ole käynnissä';
@@ -349,6 +450,7 @@ function renderSound() {
 export function render() {
   renderSound();
   renderNext();
+  renderSpeedo();
   if (sheetMode === 'menu') renderMenu();
 }
 
@@ -429,6 +531,25 @@ function renderMenu(force) {
         .map((m) => `<button role="radio" data-dist="${m}" aria-checked="${prefs.warnDist === m}">${m ? m : 'Auto'}</button>`)
         .join('')}</div>
     </div>
+    <h3>Nopeusrajoitus</h3>
+    <div class="rows">
+      ${sw('limitBeep', prefs.limitBeep, 'Äänimerkki ylinopeudesta', 'Tien rajoitus näkyy vasemmalla alhaalla (OpenStreetMap)')}
+      <div class="row"><span class="grow"><b>Piippaa, kun nopeus ylittää</b></span></div>
+      <div class="seg dist-seg" role="radiogroup">${[
+        [0, 'Tarkka'],
+        [3, '+3 km/h'],
+        [5, '+5 km/h'],
+      ]
+        .map(([m, t]) => `<button role="radio" data-margin="${m}" aria-checked="${prefs.margin === m}">${t}</button>`)
+        .join('')}</div>
+    </div>
+    <h3>Ääni</h3>
+    <div class="rows">
+      <div class="row"><span class="grow"><b>Varoitusten voimakkuus</b><small class="wrap">Suhteessa puhelimen äänenvoimakkuuteen. Musiikin voimakkuus ei muutu.</small></span></div>
+      <div class="vol-row"><input type="range" id="volRange" min="20" max="100" step="10" value="${Math.round(prefs.voiceVolume * 100)}" aria-label="Varoitusten voimakkuus" /><output id="volOut">${Math.round(prefs.voiceVolume * 100)} %</output></div>
+      <div class="btnrow"><button class="btn" data-act="soundTest">Testaa ääni</button></div>
+      <p class="hint">Puhelun aikana varoitukset ovat hiljaa. Kartta ja kortti näyttävät ne silti.</p>
+    </div>
     <h3>Muut varoitukset</h3>
     <div class="rows">
       ${sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt', '20 km ja 2 km ennen')}
@@ -440,6 +561,17 @@ function renderMenu(force) {
     <h3>Ajo</h3>
     <div class="rows">
       ${sw('autoStart', prefs.autoStart, 'Automaattinen käynnistys', 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 min pysähdyksen jälkeen')}
+      ${sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä', 'Kun sovellus on auki')}
+      ${sw('gpsWarn', prefs.gpsWarn, 'Varoitus GPS-signaalin katoamisesta', 'Esim. tunnelissa: varoitukset ovat silloin tauolla')}
+    </div>
+    <h3>Kartta</h3>
+    <div class="rows">
+      <div class="seg dist-seg" role="radiogroup">${[
+        [false, 'Kulkusuunta ylös'],
+        [true, 'Pohjoinen ylös'],
+      ]
+        .map(([v, t]) => `<button role="radio" data-north="${v}" aria-checked="${prefs.northUp === v}">${t}</button>`)
+        .join('')}</div>
     </div>
     <h3>Kartalla ja listassa</h3>
     <div class="rows">
@@ -472,7 +604,38 @@ function renderAbout() {
   );
 }
 
+function setRadio(attr, el) {
+  for (const b of document.querySelectorAll(`[${attr}]`)) b.setAttribute('aria-checked', String(b === el));
+}
+
+async function soundTest() {
+  const { volume, route } = await Koe.volume().catch(() => ({ volume: null, route: '' }));
+  const { inCall } = await Koe.callState().catch(() => ({ inCall: false }));
+  log('sound-test', { v: volume == null ? null : Math.round(volume * 100), route, own: prefs.voiceVolume, inCall });
+  if (inCall) return flash('Puhelu on käynnissä: varoitukset ovat hiljaa puhelun ajan.');
+  await Koe.speak({ text: 'Nopeuskamera 500 metrin päässä.', by: 'js', cam: 'test' }).catch(() => {});
+  setTimeout(() => Koe.beep({ reason: 'test' }).catch(() => {}), 3500);
+  if (volume != null) flash(`Puhelimen äänenvoimakkuus ${Math.round(volume * 100)} %, varoitukset ${Math.round(prefs.voiceVolume * 100)} % siitä. Lopuksi kuuluu ylinopeuden äänimerkki.`, 9000);
+}
+
 function onSheetClick(e) {
+  const marginEl = e.target.closest('[data-margin]');
+  if (marginEl) {
+    prefs.margin = Number(marginEl.dataset.margin);
+    savePrefs();
+    setRadio('data-margin', marginEl);
+    log('prefs', { margin: prefs.margin });
+    return;
+  }
+  const northEl = e.target.closest('[data-north]');
+  if (northEl) {
+    prefs.northUp = northEl.dataset.north === 'true';
+    savePrefs();
+    setRadio('data-north', northEl);
+    mapView?.setNorthUp(prefs.northUp);
+    log('prefs', { northUp: prefs.northUp });
+    return;
+  }
   const distEl = e.target.closest('[data-dist]');
   if (distEl) {
     prefs.warnDist = Number(distEl.dataset.dist);
@@ -491,6 +654,8 @@ function onSheetClick(e) {
     swEl.setAttribute('aria-checked', String(id.startsWith('rt-') ? prefs.restTypes[id.slice(3)] : prefs[id]));
     log('prefs', { [id]: swEl.getAttribute('aria-checked') });
     if (id === 'autoStart') Koe.setAutoStart({ enabled: prefs.autoStart }).catch(() => {});
+    if (id === 'keepAwake') applyKeepAwake();
+    if (id === 'gpsWarn') renderNext();
     setAllItems();
     return;
   }
@@ -498,6 +663,7 @@ function onSheetClick(e) {
   if (act === 'stop') stopDrive().then(() => renderMenu());
   else if (act === 'start') startDrive().then(() => closeSheet());
   else if (act === 'about') renderAbout();
+  else if (act === 'soundTest') soundTest();
   else if (act === 'dev') {
     openSheet('dev', 'Kehittäjä', '<div class="dev" id="devBody"></div>', { back: true });
     renderDev($('devBody'));
@@ -545,6 +711,17 @@ async function boot() {
   $('sheetClose').onclick = closeSheet;
   $('sheetBack').onclick = sheetBack;
   $('sheetBody').addEventListener('click', onSheetClick);
+  $('sheetBody').addEventListener('input', (e) => {
+    if (e.target.id !== 'volRange') return;
+    prefs.voiceVolume = Number(e.target.value) / 100;
+    $('volOut').textContent = `${e.target.value} %`;
+  });
+  $('sheetBody').addEventListener('change', (e) => {
+    if (e.target.id !== 'volRange') return;
+    savePrefs();
+    Koe.setAudio({ volume: prefs.voiceVolume }).catch(() => {});
+    log('prefs', { voiceVolume: prefs.voiceVolume });
+  });
   $('recenter').onclick = () => {
     mapView?.recenter();
     $('recenter').hidden = true;
@@ -552,9 +729,15 @@ async function boot() {
   document.addEventListener('visibilitychange', () => log('vis', { state: document.visibilityState }));
   App.addListener('appStateChange', ({ isActive }) => {
     log('app', { active: isActive });
-    if (isActive) checkVolume();
+    if (isActive) {
+      checkVolume();
+      applyKeepAwake();
+    }
   }).catch(() => {});
   setInterval(checkVolume, 2 * 60000);
+  setInterval(checkGps, 2000);
+  applyKeepAwake();
+  Koe.setAudio({ volume: prefs.voiceVolume }).catch(() => {});
   // Automaattinen käynnistys: natiivi seuraa merkittäviä sijaintimuutoksia ja ilmoittaa, kun auto liikkuu.
   Koe.setAutoStart({ enabled: prefs.autoStart }).catch(() => {});
   Promise.resolve(
@@ -573,6 +756,7 @@ async function boot() {
       renderDetails(key);
     },
     onUserMove: () => ($('recenter').hidden = false),
+    northUp: prefs.northUp,
   });
   if (!mapView.hasBasemap) $('credit').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic';
 
@@ -613,6 +797,7 @@ export const devApi = {
     announce(text, { kind: 'camera', title: 'Testivaroitus' }, 0, 'ajastin');
   },
   liveStatus,
+  limitsStatus,
   minSpeed: MIN_SPEED,
   kinds: KINDS,
 };

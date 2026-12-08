@@ -11,7 +11,8 @@ ruuhkista, tietöistä ja levähdysalueista, vain omaan ajosuuntaan. V1 Suomeen,
 | Kameravaroitus | `src/engine-pure.js` (sama logiikka natiivina: `ios/App/App/KoePlugin.swift`) |
 | Muut varoitukset | `src/alerts-pure.js` (onnettomuus/häiriö 20 km + 2 km, ruuhka 10 km, tietyö 2 km, levähdysalue 10 km + 1 km) |
 | Suomen data | `src/fi-pure.js` + `src/live.js` (Digitraffic v2 -tiedotteet ja LAM), `src/places*.js` (suni-data) |
-| Puhe | `KoePlugin.speak` (AVSpeech; muu ääni pysähtyy puheen ajaksi ja jatkuu) |
+| Nopeusrajoitus | `src/limits-pure.js` + `src/limits.js` (OSM maxspeed Overpassista ajon aikana, talvirajoitus, ylinopeuden piippaus marginaalilla 0/3/5) |
+| Puhe ja ääni | `KoePlugin.speak` / `beep` (AVSpeech; muu ääni pysähtyy puheen ajaksi ja jatkuu; piippaus soi musiikin päälle; oma voimakkuus; hiljaa puhelun aikana, CallKit) |
 | Kehittäjä | `src/dev.js`, `src/log.js`, `src/summary-pure.js`: ajoloki `Documents/koe/`, natiivi kameravertailu, testit |
 
 ## Data

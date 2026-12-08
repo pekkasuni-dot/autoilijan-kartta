@@ -1,5 +1,5 @@
 // Ajonäkymän kartta: MapLibre + Protomaps-pohjakartta (PMTiles R2:ssa, sama kuin Eräkartoissa), tumma tyyli.
-// Kulkusuunta ylöspäin ja oma sijainti alakolmanneksessa. Kohteet omana GeoJSON-lähteenään.
+// Kulkusuunta ylöspäin (tai valinnan mukaan pohjoinen ylös) ja oma sijainti alakolmanneksessa. Kohteet omana GeoJSON-lähteenään.
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -32,7 +32,8 @@ const FINLAND = [
   [31.6, 70.1],
 ];
 
-export function createMap(container, { onPick, onUserMove } = {}) {
+export function createMap(container, { onPick, onUserMove, northUp: north = false } = {}) {
+  let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
   const map = new maplibregl.Map({
     container,
@@ -113,7 +114,7 @@ export function createMap(container, { onPick, onUserMove } = {}) {
     setMe({ lat, lon, heading, speed }) {
       me.setLngLat([lon, lat]);
       el.classList.toggle('dir', heading != null);
-      me.setRotation(heading ?? 0);
+      me.setRotation(heading ?? 0); // kartan mukana: kulkusuunta ylös -tilassa osoittaa ylös, pohjoinen ylös -tilassa kulkusuuntaan
       if (!meAdded) {
         me.addTo(map);
         meAdded = true;
@@ -124,9 +125,9 @@ export function createMap(container, { onPick, onUserMove } = {}) {
       const h = map.getContainer().clientHeight;
       map.easeTo({
         center: [lon, lat],
-        bearing: heading ?? map.getBearing(),
+        bearing: northUp ? 0 : heading ?? map.getBearing(),
         zoom,
-        padding: { top: Math.round(h * 0.4), bottom: 0, left: 0, right: 0 },
+        padding: { top: Math.round(h * (northUp ? 0.2 : 0.4)), bottom: 0, left: 0, right: 0 },
         duration: 900,
         easing: (t) => t,
       });
@@ -140,6 +141,10 @@ export function createMap(container, { onPick, onUserMove } = {}) {
         const diff = ['abs', ['-', ['%', ['+', ['%', ['-', ['get', 'dir'], h], 360], 540], 360], 180]];
         map.setPaintProperty('item-icons', 'icon-opacity', ['case', ['all', ['has', 'dir'], ['>', diff, 90]], 0.3, 1]);
       });
+    },
+    setNorthUp(v) {
+      northUp = !!v;
+      if (northUp) map.easeTo({ bearing: 0, duration: 400 });
     },
     recenter() {
       follow = true;

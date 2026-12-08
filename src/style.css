@@ -95,3 +95,21 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .ob-btn { margin-top: 32px; min-height: 60px; font-size: 18px; }
 .dist-seg { margin: 0 0 12px; align-self: flex-start; }
 .row[role='switch'] .grow small, .row .grow small.wrap { white-space: normal; }
+
+/* Nopeus ja rajoitusmerkki */
+.speedo { position: fixed; z-index: 5; left: 12px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px;
+  background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); pointer-events: none; }
+.speedo[hidden] { display: none; }
+.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
+  background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
+.limit-sign[hidden] { display: none; }
+.speed-now { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
+.speed-now b { font: 600 30px/1 var(--font-sans); }
+.speed-now small { color: var(--ink-muted); font-size: 12px; }
+.speedo.over { background: var(--danger); }
+.speedo.over .speed-now small { color: var(--ink); }
+.next.gps { background: var(--danger); }
+.vol-row { display: flex; align-items: center; gap: 12px; padding: 6px 0 12px; }
+.vol-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.vol-row output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }

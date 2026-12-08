@@ -3,6 +3,7 @@ import UIKit
 import CoreLocation
 import AVFoundation
 import Capacitor
+import CallKit
 
 /// Natiivi vertailuosa (kehitysversiossa: taustakatkojen loki ja vertailulaskenta, päätös 7.12.2026) ja puhe.
 /// 1) Vertailumoottori: oma sijaintikuuntelija ja sama varoituslogiikka kuin selainosassa
@@ -10,7 +11,7 @@ import Capacitor
 /// 2) Puhe: AVSpeechSynthesizer äänisessiolla, joka pysäyttää muun äänen puheen ajaksi ja antaa sen jatkua (toimii lukitulla näytöllä).
 /// 3) Loki: Documents/koe/native-<ajo>.jsonl (sijainnit, varoitukset, puhe, sovelluksen tila, selainosan hiljaisuus).
 @objc(KoePlugin)
-public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate {
+public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate, CXCallObserverDelegate {
     public let identifier = "KoePlugin"
     public let jsName = "Koe"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -22,7 +23,18 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         CAPPluginMethod(name: "setMode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAutoStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "volume", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAudio", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "beep", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "callState", returnType: CAPPluginReturnPromise),
     ]
+
+    /// Varoitusten oma voimakkuus 0.2–1 suhteessa puhelimen äänenvoimakkuuteen (iOS ei salli sovelluksen ylittää sitä).
+    private static let volKey = "autokartta.voiceVolume"
+    private var voiceVolume: Float = 1
+    /// Puhelun aikana varoituksia ei puhuta eikä piippailla (CallKit: tavalliset puhelut ja VoIP, esim. WhatsApp).
+    private let callObserver = CXCallObserver()
+    private var beepPlayer: AVAudioPlayer?
+    private var inCall: Bool { callObserver.calls.contains { !$0.hasEnded } }
 
     private var manager: CLLocationManager?
     private let synth = AVSpeechSynthesizer()
@@ -48,6 +60,8 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         }
         synth.delegate = self
         synth.usesApplicationAudioSession = true
+        callObserver.setDelegate(self, queue: DispatchQueue.main)
+        if let v = UserDefaults.standard.object(forKey: KoePlugin.volKey) as? Float { voiceVolume = v }
         baseCameras = KoePlugin.loadBundledCameras()
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(appBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -115,6 +129,76 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         let s = AVAudioSession.sharedInstance()
         call.resolve(["volume": s.outputVolume, "route": s.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")])
     }
+
+    @objc func setAudio(_ call: CAPPluginCall) {
+        let v = Float(max(0.2, min(1, call.getDouble("volume") ?? 1)))
+        voiceVolume = v
+        UserDefaults.standard.set(v, forKey: KoePlugin.volKey)
+        call.resolve()
+    }
+
+    @objc func callState(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["inCall": self.inCall]) }
+    }
+
+    /// Ylinopeuden äänimerkki: kaksi lyhyttä piippausta. Soi musiikin päälle (ei pysäytä eikä hiljennä sitä),
+    /// koska puolen sekunnin tauko musiikissa olisi häiritsevämpi kuin itse piippaus.
+    @objc func beep(_ call: CAPPluginCall) {
+        let reason = call.getString("reason") ?? ""
+        DispatchQueue.main.async {
+            defer { call.resolve() }
+            if self.inCall { self.log("beep-skip", ["why": "call"]); return }
+            if self.synth.isSpeaking { self.log("beep-skip", ["why": "speaking"]); return }
+            let session = AVAudioSession.sharedInstance()
+            self.pendingRelease?.cancel()
+            do {
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                try session.setActive(true)
+                let p = try AVAudioPlayer(data: KoePlugin.beepWav)
+                p.volume = self.voiceVolume
+                p.delegate = self
+                p.play()
+                self.beepPlayer = p
+                self.log("beep", ["reason": reason, "app": self.appState()])
+            } catch {
+                self.log("audio-err", ["where": "beep", "msg": error.localizedDescription])
+            }
+        }
+    }
+
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        beepPlayer = nil
+        releaseAudioSoon()
+    }
+
+    public func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        log("call", ["active": !call.hasEnded, "connected": call.hasConnected, "inCall": inCall])
+        if inCall && synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
+    }
+
+    /// 2 x 120 ms 1 000 Hz:n piippaus, 16-bittinen mono WAV muistissa.
+    private static let beepWav: Data = {
+        let rate = 22050
+        var samples: [Int16] = []
+        func tone(_ ms: Int) {
+            let n = rate * ms / 1000
+            for i in 0..<n {
+                let env = min(1, Double(min(i, n - i)) / 200) // pehmeä alku ja loppu
+                samples.append(Int16(sin(2 * .pi * 1000 * Double(i) / Double(rate)) * 0.8 * env * 32767))
+            }
+        }
+        func silence(_ ms: Int) { samples.append(contentsOf: [Int16](repeating: 0, count: rate * ms / 1000)) }
+        tone(120); silence(90); tone(120)
+        var d = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        let bytes = UInt32(samples.count * 2)
+        d.append(contentsOf: Array("RIFF".utf8)); u32(36 + bytes); d.append(contentsOf: Array("WAVE".utf8))
+        d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
+        d.append(contentsOf: Array("data".utf8)); u32(bytes)
+        for s in samples { withUnsafeBytes(of: s.littleEndian) { d.append(contentsOf: $0) } }
+        return d
+    }()
 
     private func startWatch() {
         guard CLLocationManager.significantLocationChangeMonitoringAvailable() else { return }
@@ -230,6 +314,10 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
     // MARK: - Puhe
 
     private func say(_ text: String, by: String, cam: String) {
+        if inCall {
+            log("speak-skip", ["text": text, "by": by, "cam": cam, "why": "call"])
+            return
+        }
         let session = AVAudioSession.sharedInstance()
         pendingRelease?.cancel()
         pendingRelease = nil
@@ -246,6 +334,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         let u = AVSpeechUtterance(string: text)
         u.voice = AVSpeechSynthesisVoice(language: "fi-FI")
         u.rate = AVSpeechUtteranceDefaultSpeechRate
+        u.volume = voiceVolume
         synth.speak(u)
         log("speak", ["text": text, "by": by, "cam": cam, "app": appState(), "otherAudio": otherBefore])
     }
@@ -262,7 +351,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         pendingRelease?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
-            if self.synth.isSpeaking { return self.releaseAudioSoon() }
+            if self.synth.isSpeaking || self.beepPlayer?.isPlaying == true { return self.releaseAudioSoon() }
             let session = AVAudioSession.sharedInstance()
             do {
                 try session.setActive(false, options: .notifyOthersOnDeactivation)

@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseSpeed, parseConditional, limitOfTags, isWinter, parseWays, matchLimit, overspeed, cellOf, cellBox } from '../src/limits-pure.js';
+
+const summer = new Date('2026-07-01T12:00:00');
+const winter = new Date('2026-12-08T12:00:00');
+
+test('rajoituksen tulkinta', () => {
+  assert.equal(parseSpeed('80'), 80);
+  assert.equal(parseSpeed('FI:urban'), 50);
+  assert.equal(parseSpeed('30 mph'), 48);
+  assert.equal(parseSpeed('none'), null);
+  assert.equal(parseSpeed('signals'), null);
+  assert.equal(isWinter(winter), true);
+  assert.equal(isWinter(summer), false);
+  assert.equal(parseConditional('100 @ (Oct 15-Apr 15)', winter), 100);
+  assert.equal(parseConditional('100 @ (Oct 15-Apr 15)', summer), null);
+  assert.equal(parseConditional('80 @ winter', winter), 80);
+});
+
+test('talvirajoitus ja suunta', () => {
+  const t = { maxspeed: '100', 'maxspeed:winter': '80', 'maxspeed:backward': '60' };
+  assert.equal(limitOfTags(t, true, summer), 100);
+  assert.equal(limitOfTags(t, true, winter), 80);
+  assert.equal(limitOfTags({ maxspeed: '100', 'maxspeed:seasonal:winter': '80' }, true, winter), 80);
+  assert.equal(limitOfTags({ maxspeed: '100', 'maxspeed:conditional': '80 @ (Nov-Mar)' }, true, winter), 80);
+  assert.equal(limitOfTags(t, false, summer), 60);
+});
+
+// Kaksi rinnakkaista tietä: pohjois-etelä (80) ja 200 m idempänä toinen (60). Yksisuuntainen ramppi.
+const osm = {
+  elements: [
+    { type: 'way', id: 1, tags: { highway: 'primary', maxspeed: '80', name: 'x' }, geometry: [{ lat: 60.0, lon: 25.0 }, { lat: 60.02, lon: 25.0 }] },
+    { type: 'way', id: 2, tags: { highway: 'secondary', maxspeed: '60' }, geometry: [{ lat: 60.0, lon: 25.0036 }, { lat: 60.02, lon: 25.0036 }] },
+    { type: 'way', id: 3, tags: { highway: 'motorway_link', maxspeed: '50' }, geometry: [{ lat: 60.01, lon: 25.0001 }, { lat: 60.0, lon: 25.0001 }] },
+    { type: 'way', id: 4, tags: { highway: 'residential' }, geometry: [{ lat: 60.0, lon: 25.0 }, { lat: 60.01, lon: 25.0 }] },
+  ],
+};
+
+test('sijainti tiehen', () => {
+  const ways = parseWays(osm);
+  assert.equal(ways.length, 3);
+  assert.deepEqual(ways[0].tags, { maxspeed: '80' });
+  // Pohjoiseen tien 1 kohdalla: ramppi 3 (yksisuuntainen etelään) ei kelpaa.
+  assert.equal(matchLimit(ways, 60.005, 25.00005, 0, summer)?.limit, 80);
+  // Etelään: lähimpänä ramppi (5 m), joka kulkee etelään.
+  assert.equal(matchLimit(ways, 60.005, 25.0001, 180, summer)?.limit, 50);
+  // Itään (poikittain): ei sovitusta.
+  assert.equal(matchLimit(ways, 60.005, 25.0, 90, summer), null);
+  // Tie 2:
+  assert.equal(matchLimit(ways, 60.005, 25.0035, 2, summer)?.limit, 60);
+  // Kaukana tiestä:
+  assert.equal(matchLimit(ways, 60.005, 25.0018, 0, summer), null);
+  assert.equal(matchLimit(ways, 60.005, 25.0, null, summer), null);
+});
+
+test('ylinopeus ja ruudut', () => {
+  assert.equal(overspeed(false, 83, 80, 3), false);
+  assert.equal(overspeed(false, 84, 80, 3), true);
+  assert.equal(overspeed(true, 82, 80, 3), true); // hystereesi
+  assert.equal(overspeed(true, 81, 80, 3), false);
+  assert.equal(overspeed(false, 81, 80, 0), true);
+  assert.equal(overspeed(false, 200, null, 0), false);
+  const c = cellOf(60.005, 25.0);
+  const [s, w, n, e] = cellBox(c.i, c.j, 1);
+  assert.ok(s < 60.005 && n > 60.005 && w < 25 && e > 25);
+});
