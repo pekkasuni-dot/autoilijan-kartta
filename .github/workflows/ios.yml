@@ -7,7 +7,8 @@ name: iOS (TestFlight)
 #   Tarvitsee salaisuudet APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (samat kuin Eräkartoissa)
 #   ja App Store Connectissa sovelluksen, jonka bundle-tunniste on fi.suni.autokartta.dev.
 # macOS-minuutit kuluttavat ilmaiskiintiötä 10-kertaisesti, joten tarkistus ajetaan vain, kun iOS-koodi
-# tai sovelluksen koodi muuttuu.
+# tai sovelluksen koodi muuttuu. Huom: tyhjä [testflight]-commit ei siksi käynnistä ajoa; commitin pitää
+# muuttaa jotain alla luetelluista poluista.
 
 on:
   push:
