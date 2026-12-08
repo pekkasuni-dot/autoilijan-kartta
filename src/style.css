@@ -1,13 +1,16 @@
 /* Autokartta. Pohjana suni-ui (tokenit, kytkin, segmentti, napit, alaikkuna); tässä vain sovelluksen omat osat.
-   Korostus (keltainen) asetetaan täällä, kunnes suni-uihin lisätään autokartan teema. */
+   Korostus asetetaan täällä, kunnes suni-uihin lisätään autokartan teema. Värit logosta (8.12.2026):
+   keltainen tie (--accent) ja kirkas sininen kartta (--auto-blue, --auto-cyan). */
 :root {
-  --accent: #ffc53d;
-  --accent-dim: #a8801a;
-  --on-accent: #070e20;
+  --accent: #feb70c;
+  --accent-dim: #a87808;
+  --on-accent: #011230;
+  --auto-blue: #009df9;
+  --auto-cyan: #02ddfb;
   --bar-h: 76px;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--ink); font-family: var(--font-sans); -webkit-user-select: none; user-select: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; color: var(--ink); font-family: var(--font-sans); -webkit-user-select: none; user-select: none; }
 #map { position: fixed; inset: 0; }
 
 /* Seuraava varoitus -kortti */
@@ -47,10 +50,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 .big[aria-pressed='false'] { color: var(--danger); }
 
 /* Oma sijainti */
-.me { width: 22px; height: 22px; border-radius: 50%; background: var(--info); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(92, 184, 255, 0.25); }
+.me { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
 .me.dir { width: 0; height: 0; border-radius: 0; background: none; box-shadow: none;
-  border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 34px solid var(--info);
-  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)); }
+  border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 34px solid var(--auto-cyan);
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 10px rgba(2, 221, 251, 0.6)); }
 
 /* Alaikkuna */
 .sheet { position: fixed; z-index: 10; left: var(--sheet-side); right: var(--sheet-side); bottom: 0; max-height: 78%;

@@ -9,18 +9,108 @@ import { KIND_STYLE, drawIcon } from './icons.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
-const BG = '#0b1630';
+const BG = '#011230'; // logon tausta
 const base = new URL('.', location.href).href;
 
 maplibregl.setWorkerUrl(workerUrl);
 const protocol = new Protocol({ metadata: true });
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
+// Värit logon mukaan (8.12.2026): yönsininen maa, syvänsininen vesi ja sinisävyiset tiet. Tiet jäävät himmeämmiksi
+// kuin varoitusmerkit (keltainen/punainen), jotta merkit erottuvat.
+const LOGO = {
+  background: BG,
+  earth: '#0A1C3F',
+  water: '#0B3F7A',
+  park_a: '#0C2546',
+  park_b: '#0C2546',
+  wood_a: '#0B2344',
+  wood_b: '#0B2344',
+  scrub_a: '#0B2142',
+  scrub_b: '#0B2142',
+  hospital: '#0D2449',
+  industrial: '#0C1F44',
+  school: '#0D2449',
+  zoo: '#0C2546',
+  military: '#0C1F44',
+  cemetery: '#0C2546',
+  beach: '#10294F',
+  glacier: '#12305A',
+  sand: '#10294F',
+  aerodrome: '#0C1F44',
+  runway: '#163F6E',
+  pedestrian: '#0E2550',
+  buildings: '#0E2550',
+  highway: '#1C8FD6',
+  highway_casing_early: '#071631',
+  highway_casing_late: '#071631',
+  major: '#1A5E9A',
+  major_casing_early: '#071631',
+  major_casing_late: '#071631',
+  minor_a: '#163F6E',
+  minor_b: '#13365F',
+  minor_casing: '#071631',
+  minor_service: '#12315A',
+  minor_service_casing: '#071631',
+  link: '#1A5E9A',
+  link_casing: '#071631',
+  other: '#12315A',
+  railway: '#2A4E7E',
+  boundaries: '#3A6EA8',
+  roads_label_major: '#8DB8E8',
+  roads_label_major_halo: '#071631',
+  roads_label_minor: '#6E95C4',
+  roads_label_minor_halo: '#071631',
+  ocean_label: '#6EA8E0',
+  city_label: '#B9D6F5',
+  city_label_halo: '#071631',
+  state_label: '#6E95C4',
+  country_label: '#8DB8E8',
+  address_label: '#6E95C4',
+  subplace_label: '#8DB8E8',
+  tunnel_other: '#0F2A4F',
+  tunnel_minor: '#0F2A4F',
+  tunnel_link: '#134270',
+  tunnel_major: '#134270',
+  tunnel_highway: '#16649A',
+  tunnel_other_casing: '#071631',
+  tunnel_minor_casing: '#071631',
+  tunnel_link_casing: '#071631',
+  tunnel_major_casing: '#071631',
+  tunnel_highway_casing: '#071631',
+  bridges_other: '#12315A',
+  bridges_minor: '#163F6E',
+  bridges_link: '#1A5E9A',
+  bridges_major: '#1A5E9A',
+  bridges_highway: '#1C8FD6',
+  bridges_other_casing: '#071631',
+  bridges_minor_casing: '#071631',
+  bridges_link_casing: '#071631',
+  bridges_major_casing: '#071631',
+  bridges_highway_casing: '#071631',
+  pier: '#0E2550',
+  subplace_label_halo: '#071631',
+  state_label_halo: '#071631',
+  address_label_halo: '#071631',
+  landcover: {
+    grassland: '#0C2546',
+    barren: '#0E2550',
+    urban_area: '#0C1F44',
+    farmland: '#0C2546',
+    glacier: '#12305A',
+    scrub: '#0B2142',
+    forest: '#0B2344',
+  },
+};
+const base0 = namedFlavor('dark');
+export const FLAVOR = { ...base0, ...Object.fromEntries(Object.entries(LOGO).filter(([k]) => k in base0)) };
+if (import.meta.env.DEV) window.__flavor = FLAVOR;
+
 function style(url) {
   const s = { version: 8, glyphs: `${base}fonts/{fontstack}/{range}.pbf`, sprite: `${base}sprites/dark`, sources: {}, layers: [] };
   if (url) {
     s.sources.protomaps = { type: 'vector', url: `pmtiles://${url}`, attribution: '© OpenStreetMap contributors, Protomaps' };
-    s.layers = layers('protomaps', { ...namedFlavor('dark'), background: BG }, { lang: 'fi' });
+    s.layers = layers('protomaps', FLAVOR, { lang: 'fi' });
   } else {
     s.layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
   }
@@ -45,6 +135,7 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
     maxZoom: 17.5,
   });
   const ready = new Promise((r) => map.once('load', r));
+  if (import.meta.env.DEV) window.__map = map; // kehityspalvelimen kuvakaappauksia varten
 
   ready.then(() => {
     for (const kind of Object.keys(KIND_STYLE)) {
