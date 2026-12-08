@@ -1,5 +1,5 @@
 // Sovelluksen mukana tuleva kiinteä data (varakopio): public/kohteet.geojson (sopimus suni.autokartta.kohteet/1)
-// ja siitä natiivin vertailumoottorin kamerat public/cameras.json ({ count, cameras: [[id, lat, lon, dir|null]] }).
+// ja siitä natiivin vertailumoottorin kamerat public/cameras.json ({ count, cameras: [[id, lat, lon, ajosuunta|null, rajoitus|null]] }).
 // Ensisijaisesti suni-datan julkaisema tiedosto; jos sitä ei saada, sama sisältö haetaan Overpassista tällä
 // skriptillä (sama logiikka kuin suni-datan autokartta/autokartta_kohteet.py). Data © OpenStreetMapin tekijät, ODbL.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -16,10 +16,13 @@ area["ISO3166-1"="FI"][admin_level=2]->.fi;
 )->.c;
 relation["enforcement"="maxspeed"](area.fi)->.r;
 node(r.r)->.rn;
+(.c; .rn;)->.cams;
+way(around.cams:35)["highway"]["maxspeed"]->.w;
 nwr["highway"~"^(rest_area|services)$"](area.fi)->.p;
 nwr["amenity"~"^(toilets|fuel|restaurant|fast_food|cafe)$"](area.fi)->.a;
 (.c; .r; .rn; .p; .a;);
-out body center qt;`;
+out body center qt;
+.w out tags geom qt;`;
 
 const MIRRORS = [
   'https://overpass-api.de/api/interpreter',
@@ -79,6 +82,49 @@ const dirOf = (t = {}) => {
   }
   return null;
 };
+const brg = (a, b, c, d) => {
+  const y = Math.sin(rad(d - b)) * Math.cos(rad(c));
+  const x = Math.cos(rad(a)) * Math.sin(rad(c)) - Math.sin(rad(a)) * Math.cos(rad(c)) * Math.cos(rad(d - b));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+};
+const AREA_LIMIT = { 'fi:urban': 50, 'fi:rural': 80, 'fi:motorway': 120 };
+export function limitOf(v) {
+  if (v == null) return null;
+  v = String(v).trim().toLowerCase();
+  if (AREA_LIMIT[v]) return AREA_LIMIT[v];
+  if (v.endsWith('mph')) return null;
+  v = v.replace('km/h', '').trim();
+  return /^\d+$/.test(v) && +v >= 5 && +v <= 140 ? +v : null;
+}
+function segDist(lat, lon, a, b) {
+  const kx = 111320 * Math.cos(rad(lat));
+  const ky = 110574;
+  const ax = (a.lon - lon) * kx, ay = (a.lat - lat) * ky, bx = (b.lon - lon) * kx, by = (b.lat - lat) * ky;
+  const dx = bx - ax, dy = by - ay;
+  const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+function roadIndex(els) {
+  const out = [];
+  for (const e of els) {
+    const g = e.geometry || [];
+    const lim = limitOf(e.tags?.maxspeed);
+    if (e.type !== 'way' || g.length < 2 || lim == null) continue;
+    const lats = g.map((p) => p.lat), lons = g.map((p) => p.lon);
+    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim });
+  }
+  return out;
+}
+function roadLimit(lat, lon, roads, maxM = 35) {
+  let best = null;
+  for (const r of roads) {
+    if (lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
+    let d = Infinity;
+    for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
+    if (d <= maxM && (!best || d < best.d)) best = { d, lim: r.lim };
+  }
+  return best ? best.lim : null;
+}
 const pt = (lat, lon) => ({ type: 'Point', coordinates: [+lon.toFixed(6), +lat.toFixed(6)] });
 const PALVELU = { toilets: 'wc', fuel: 'polttoaine', restaurant: 'ruoka', fast_food: 'ruoka', cafe: 'kahvila' };
 const ORDER = ['wc', 'polttoaine', 'ruoka', 'kahvila'];
@@ -86,15 +132,19 @@ const ORDER = ['wc', 'polttoaine', 'ruoka', 'kahvila'];
 export function build(osm, now = new Date()) {
   const els = osm.elements;
   const nodes = new Map(els.filter((e) => e.type === 'node').map((e) => [e.id, e]));
+  const roads = roadIndex(els);
   const feats = [];
   const seen = new Set();
-  const addCam = (oid, lat, lon, tags) => {
+  const addCam = (oid, lat, lon, tags, relTags, ajo) => {
     const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
     if (seen.has(key)) return;
     seen.add(key);
     const p = { laji: 'nopeuskamera', osm: oid };
     const d = dirOf(tags);
     if (d != null) p.suunta = d;
+    if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
+    const lim = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed) ?? roadLimit(lat, lon, roads);
+    if (lim != null) p.rajoitus = lim;
     feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: p });
   };
   for (const e of els) if (e.type === 'node' && e.tags?.highway === 'speed_camera') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
@@ -103,7 +153,14 @@ export function build(osm, now = new Date()) {
     const ms = e.members || [];
     const m = ms.find((x) => x.type === 'node' && x.role === 'device') || ms.find((x) => x.type === 'node' && x.role === 'from');
     const n = m && nodes.get(m.ref);
-    if (n) addCam(`relation/${e.id}`, n.lat, n.lon, n.tags);
+    if (!n) continue;
+    // Valvottu kulkusuunta: from -> to (tai from -> device).
+    const role = {};
+    for (const x of ms) if (x.type === 'node' && ['from', 'to', 'device'].includes(x.role) && nodes.has(x.ref)) role[x.role] ??= nodes.get(x.ref);
+    const a = role.from;
+    const b = role.to || role.device;
+    const ajo = a && b && dist(a.lat, a.lon, b.lat, b.lon) > 10 ? brg(a.lat, a.lon, b.lat, b.lon) : null;
+    addCam(`relation/${e.id}`, n.lat, n.lon, n.tags, e.tags, ajo);
   }
   for (const e of els) if (e.type === 'node' && e.tags?.enforcement === 'maxspeed') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
 
@@ -133,6 +190,24 @@ export function build(osm, now = new Date()) {
     areas.push({ lat, lon });
     feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: props });
   }
+  // Huoltoasemat (amenity=fuel), ei hintoja. Nimetty ensin, jotta kaksoiskappaleista jää se.
+  const rich = (x) => !(x.tags?.name || x.tags?.brand);
+  const stations = [];
+  for (const e of [...els].sort((x, y) => rich(x) - rich(y) || (x.type === 'node') - (y.type === 'node'))) {
+    const t = e.tags || {};
+    if (t.amenity !== 'fuel') continue;
+    const p = where(e);
+    if (!p) continue;
+    const [lat, lon] = p;
+    if (stations.some((a) => dist(lat, lon, a.lat, a.lon) < 50)) continue;
+    stations.push({ lat, lon });
+    const props = { laji: 'huoltoasema', osm: `${e.type}/${e.id}` };
+    const nimi = (t['name:fi'] || t.name || t.brand || '').trim();
+    if (nimi) props.nimi = nimi.slice(0, 80);
+    if (t.brand) props.ketju = t.brand.trim().slice(0, 40);
+    if (t.opening_hours) props.aukiolo = t.opening_hours.trim().slice(0, 120);
+    feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: props });
+  }
   feats.forEach((f, i) => (f.id = i + 1));
   return {
     type: 'FeatureCollection',
@@ -155,10 +230,13 @@ async function main() {
     source: 'OpenStreetMap (© OpenStreetMapin tekijät, ODbL)',
     fetched: fc.generated,
     count: cams.length,
-    cameras: cams.map((f) => [f.properties.osm, f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.suunta ?? null]),
+    // [id, lat, lon, ajosuunta|null, rajoitus|null] (natiivi vertailumoottori, KoePlugin.swift)
+    cameras: cams.map((f) => [f.properties.osm, f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.ajosuunta ?? null, f.properties.rajoitus ?? null]),
   };
   writeFileSync(new URL('../public/cameras.json', import.meta.url), JSON.stringify(camsOut));
-  console.log(`kohteet: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  const lim = cams.filter((f) => f.properties.rajoitus != null).length;
+  const ajo = cams.filter((f) => f.properties.ajosuunta != null).length;
+  console.log(`kohteet: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}; kameroista rajoitus ${lim}, ajosuunta ${ajo}`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) await main();

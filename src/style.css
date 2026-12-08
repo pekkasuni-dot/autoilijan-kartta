@@ -93,3 +93,5 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .ob-page p { font-size: 17px; line-height: 1.5; color: var(--ink-muted); }
 .ob-ico { font-size: 56px; }
 .ob-btn { margin-top: 32px; min-height: 60px; font-size: 18px; }
+.dist-seg { margin: 0 0 12px; align-self: flex-start; }
+.row[role='switch'] .grow small, .row .grow small.wrap { white-space: normal; }

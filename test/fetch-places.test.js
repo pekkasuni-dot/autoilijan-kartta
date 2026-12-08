@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from '../scripts/fetch-places.mjs';
+import { build, limitOf } from '../scripts/fetch-places.mjs';
 import { parsePlaces } from '../src/places-pure.js';
 
 // Sama esimerkki kuin suni-datan autokartta/test_autokartta_kohteet.py: varakopio tuottaa saman sopimuksen.
@@ -9,12 +9,17 @@ const OSM = {
     { type: 'node', id: 1, lat: 60.2, lon: 24.9, tags: { highway: 'speed_camera', direction: '90' } },
     { type: 'node', id: 2, lat: 60.2, lon: 24.9, tags: { enforcement: 'maxspeed' } },
     { type: 'node', id: 3, lat: 61.0, lon: 25.0, tags: {} },
-    { type: 'relation', id: 4, tags: { enforcement: 'maxspeed' }, members: [{ type: 'node', ref: 3, role: 'device' }] },
+    { type: 'node', id: 31, lat: 60.995, lon: 25.0, tags: {} },
+    { type: 'relation', id: 4, tags: { enforcement: 'maxspeed' }, members: [{ type: 'node', ref: 3, role: 'device' }, { type: 'node', ref: 31, role: 'from' }] },
+    { type: 'way', id: 40, tags: { highway: 'primary', maxspeed: '80' }, geometry: [{ lat: 60.99, lon: 25.0001 }, { lat: 61.01, lon: 25.0001 }] },
+    { type: 'way', id: 41, tags: { highway: 'primary', maxspeed: 'FI:urban' }, geometry: [{ lat: 60.2, lon: 24.8 }, { lat: 60.2, lon: 24.85 }] },
     { type: 'way', id: 5, center: { lat: 62.0, lon: 26.0 }, tags: { highway: 'rest_area', name: 'Hirvikangas', toilets: 'yes' } },
     { type: 'node', id: 6, lat: 62.0003, lon: 26.0002, tags: { highway: 'rest_area' } },
     { type: 'node', id: 7, lat: 62.001, lon: 26.0, tags: { amenity: 'fuel' } },
     { type: 'node', id: 8, lat: 63.0, lon: 27.0, tags: { highway: 'services' } },
     { type: 'node', id: 9, lat: 63.01, lon: 27.0, tags: { amenity: 'restaurant' } },
+    { type: 'node', id: 10, lat: 64.0, lon: 25.0, tags: { amenity: 'fuel', brand: 'Neste', name: 'Neste Oulu', opening_hours: '24/7' } },
+    { type: 'way', id: 11, center: { lat: 64.0002, lon: 25.0002 }, tags: { amenity: 'fuel' } },
   ],
 };
 
@@ -26,12 +31,18 @@ test('varakopio vastaa suni-datan tuotetta', () => {
     fc.features.map((f) => f.properties),
     [
       { laji: 'nopeuskamera', osm: 'node/1', suunta: 90 },
-      { laji: 'nopeuskamera', osm: 'relation/4' },
+      { laji: 'nopeuskamera', osm: 'relation/4', ajosuunta: 0, rajoitus: 80 },
       { laji: 'levahdysalue', osm: 'way/5', nimi: 'Hirvikangas', palvelut: ['wc', 'polttoaine'] },
       { laji: 'huoltoalue', osm: 'node/8' },
+      { laji: 'huoltoasema', osm: 'node/10', nimi: 'Neste Oulu', ketju: 'Neste', aukiolo: '24/7' },
+      { laji: 'huoltoasema', osm: 'node/7' },
     ],
   );
   const p = parsePlaces(fc);
   assert.equal(p.cameras.length, 2);
   assert.equal(p.places[0].text, 'Palvelut: WC, polttoaine');
+});
+
+test('nopeusrajoituksen tulkinta', () => {
+  assert.deepEqual(['80', '60 km/h', 'FI:urban', 'none', '30 mph', null].map(limitOf), [80, 60, 50, null, null, null]);
 });

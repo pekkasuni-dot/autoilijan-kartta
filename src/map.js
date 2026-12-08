@@ -81,6 +81,7 @@ export function createMap(container, { onPick, onUserMove } = {}) {
   const me = new maplibregl.Marker({ element: el, rotationAlignment: 'map' });
   let meAdded = false;
   let follow = true;
+  let lastH = null;
 
   for (const ev of ['dragstart', 'pitchstart']) map.on(ev, (e) => {
     if (e.originalEvent) {
@@ -99,6 +100,7 @@ export function createMap(container, { onPick, onUserMove } = {}) {
         for (const it of list) {
           const st = KIND_STYLE[it.kind] || KIND_STYLE.disruption;
           const props = { key: it.key, kind: it.kind, color: st.color, prio: st.prio };
+          if (it.bearing != null) props.dir = it.bearing;
           const mid = it.pts[Math.floor(it.pts.length / 2)];
           features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [mid[1], mid[0]] }, properties: props });
           if (it.pts.length > 1) {
@@ -127,6 +129,16 @@ export function createMap(container, { onPick, onUserMove } = {}) {
         padding: { top: Math.round(h * 0.4), bottom: 0, left: 0, right: 0 },
         duration: 900,
         easing: (t) => t,
+      });
+    },
+    /** Vastasuunnan kohteet (kamerat, ruuhkat) himmeiksi: kohteen suunta yli 90° omasta. */
+    setHeading(h) {
+      if (h == null || document.hidden) return;
+      if (lastH != null && Math.abs(((h - lastH + 540) % 360) - 180) < 10) return;
+      lastH = h;
+      ready.then(() => {
+        const diff = ['abs', ['-', ['%', ['+', ['%', ['-', ['get', 'dir'], h], 360], 540], 360], 180]];
+        map.setPaintProperty('item-icons', 'icon-opacity', ['case', ['all', ['has', 'dir'], ['>', diff, 90]], 0.3, 1]);
       });
     },
     recenter() {

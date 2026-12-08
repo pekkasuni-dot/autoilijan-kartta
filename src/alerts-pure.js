@@ -4,7 +4,7 @@
 // Kohde (yhteinen kohdemalli, v1-määrittely "Maakohtainen datakerros"):
 //   { key, kind, pts: [[lat, lon], ...], bearing: ° | null, road: number | null, name, title, text,
 //     start: ms | null, end: ms | null, source }
-//   kind: 'accident' | 'disruption' | 'jam' | 'roadwork' | 'rest' | 'services'
+//   kind: 'accident' | 'disruption' | 'jam' | 'roadwork' | 'rest' | 'services' | 'fuel'
 //   bearing = sen liikenteen kulkusuunta, jota kohde koskee (null = molemmat tai tuntematon -> varoitetaan aina).
 //
 // Kohde on edessä, kun jokin sen pisteistä on kulkusuunnan ±AHEAD_DEG sektorilla (tai alle NEAR_M päässä),
@@ -27,6 +27,7 @@ export const KINDS = {
   roadwork: { advance: 2000, remind: 0, prio: 3, label: 'Tietyö' },
   rest: { advance: 10000, remind: 1000, prio: 4, label: 'Levähdysalue' },
   services: { advance: 10000, remind: 1000, prio: 4, label: 'Huoltoalue' },
+  fuel: { advance: 5000, remind: 0, prio: 5, label: 'Huoltoasema' },
 };
 
 /** Puhuttava etäisyys: alle 1 km sadoissa metreissä, sitten kilometreinä. */
@@ -61,6 +62,8 @@ export function phraseFor(item, d) {
       const what = item.kind === 'rest' ? 'Levähdysalue' : 'Huoltoalue';
       return `${what} ${km} päässä${item.name ? `, ${item.name}` : ''}.`;
     }
+    case 'fuel':
+      return `Huoltoasema ${km} päässä${item.name ? `, ${item.name}` : ''}.`;
     default:
       return `${item.title || 'Kohde'} ${km} päässä.`;
   }

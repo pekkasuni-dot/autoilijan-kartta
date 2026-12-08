@@ -6,7 +6,8 @@ export const KIND_STYLE = {
   jam: { color: '#FF4D6D', glyph: '🚗', prio: 2, label: 'Ruuhka' },
   roadwork: { color: '#FFD166', glyph: '🚧', prio: 3, label: 'Tietyö' },
   rest: { color: '#5CB8FF', glyph: 'P', prio: 4, label: 'Levähdysalue' },
-  services: { color: '#5CB8FF', glyph: '⛽', prio: 4, label: 'Huoltoalue' },
+  services: { color: '#5CB8FF', glyph: 'H', prio: 4, label: 'Huoltoalue' },
+  fuel: { color: '#B79CFF', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
 };
 
 export function drawIcon(kind, px = 34) {

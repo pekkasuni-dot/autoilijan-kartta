@@ -23,7 +23,23 @@ export function parsePlaces(fc) {
     const [lon, lat] = c;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     if (p.laji === 'nopeuskamera') {
-      cameras.push({ id: p.osm || `k${f.id}`, lat, lon });
+      // dir = valvottu kulkusuunta (vain relaatiosta, luotettava), limit = nopeusrajoitus km/h.
+      cameras.push({ id: p.osm || `k${f.id}`, lat, lon, dir: Number.isInteger(p.ajosuunta) ? p.ajosuunta : null, limit: Number.isInteger(p.rajoitus) ? p.rajoitus : null });
+    } else if (p.laji === 'huoltoasema') {
+      const info = [p.ketju && p.ketju !== p.nimi ? p.ketju : '', p.aukiolo ? `Auki: ${p.aukiolo}` : ''].filter(Boolean);
+      places.push({
+        key: `osm:${p.osm || f.id}`,
+        kind: 'fuel',
+        pts: [[lat, lon]],
+        bearing: null,
+        road: null,
+        name: p.nimi || p.ketju || null,
+        title: p.nimi || p.ketju || 'Huoltoasema',
+        text: info.join('\n'),
+        start: null,
+        end: null,
+        source: 'OpenStreetMap',
+      });
     } else if (p.laji === 'levahdysalue' || p.laji === 'huoltoalue') {
       const kind = p.laji === 'levahdysalue' ? 'rest' : 'services';
       const services = (p.palvelut || []).map((x) => PALVELU[x]).filter(Boolean);

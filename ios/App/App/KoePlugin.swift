@@ -20,6 +20,8 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         CAPPluginMethod(name: "ping", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "jsBoot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setMode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAutoStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "volume", returnType: CAPPluginReturnPromise),
     ]
 
     private var manager: CLLocationManager?
@@ -29,6 +31,11 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
     private var baseCameras: [Cam] = []
     private var driveId: String?
     private var mode = "js"
+    /// Automaattinen käynnistys: merkittävien sijaintimuutosten seuranta (vähävirtainen, herättää sovelluksen myös
+    /// suljettuna). Kun liike näyttää autoilulta (yli 5 m/s), selainosalle lähetetään tapahtuma driveDetected.
+    private var watchManager: CLLocationManager?
+    private var lastSig: CLLocation?
+    private static let autoKey = "autokartta.autoStart"
     private var lastPing = Date()
     private var jsSilent = false
     private var silenceTimer: Timer?
@@ -36,6 +43,9 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
     private let logQueue = DispatchQueue(label: "koe.log")
 
     override public func load() {
+        if UserDefaults.standard.bool(forKey: KoePlugin.autoKey) {
+            DispatchQueue.main.async { self.startWatch() }
+        }
         synth.delegate = self
         synth.usesApplicationAudioSession = true
         baseCameras = KoePlugin.loadBundledCameras()
@@ -55,13 +65,16 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
             guard let id = d["id"] as? String,
                   let lat = (d["lat"] as? NSNumber)?.doubleValue,
                   let lon = (d["lon"] as? NSNumber)?.doubleValue else { return nil }
-            return Cam(id: id, lat: lat, lon: lon, test: true)
+            return Cam(id: id, lat: lat, lon: lon, test: true, dir: nil)
         }
         DispatchQueue.main.async {
+            let wd = (call.options["warnDist"] as? NSNumber)?.doubleValue ?? 0
+            self.engine.fixedDistance = wd > 0 ? wd : nil
             if self.driveId != id {
                 self.driveId = id
                 self.openLog(id)
                 self.engine = WarnEngine(cameras: self.baseCameras + tps)
+                self.engine.fixedDistance = wd > 0 ? wd : nil
                 self.log("start", ["mode": self.mode, "cams": self.baseCameras.count, "tests": tps.count, "app": self.appState()])
             } else {
                 self.engine.setCameras(self.baseCameras + tps)
@@ -86,6 +99,44 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
             self.logQueue.sync { try? self.logHandle?.close(); self.logHandle = nil }
             call.resolve()
         }
+    }
+
+    @objc func setAutoStart(_ call: CAPPluginCall) {
+        let on = call.getBool("enabled") ?? false
+        UserDefaults.standard.set(on, forKey: KoePlugin.autoKey)
+        DispatchQueue.main.async {
+            if on { self.startWatch() } else { self.watchManager?.stopMonitoringSignificantLocationChanges(); self.watchManager = nil }
+            call.resolve()
+        }
+    }
+
+    /// Äänenvoimakkuus 0–1 ja ulostulo (esim. Speaker, BluetoothA2DPOutput, CarAudio).
+    @objc func volume(_ call: CAPPluginCall) {
+        let s = AVAudioSession.sharedInstance()
+        call.resolve(["volume": s.outputVolume, "route": s.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")])
+    }
+
+    private func startWatch() {
+        guard CLLocationManager.significantLocationChangeMonitoringAvailable() else { return }
+        if watchManager != nil { return }
+        let m = CLLocationManager()
+        m.delegate = self
+        m.allowsBackgroundLocationUpdates = true
+        m.startMonitoringSignificantLocationChanges()
+        watchManager = m
+    }
+
+    private func checkDriving(_ loc: CLLocation) {
+        defer { lastSig = loc }
+        if driveId != nil { return } // ajo on jo käynnissä
+        var speed = loc.speed
+        if speed < 0, let p = lastSig {
+            let dt = loc.timestamp.timeIntervalSince(p.timestamp)
+            if dt > 20 && dt < 900 { speed = loc.distance(from: p) / dt }
+        }
+        guard speed >= 5 else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "autokartta.driveDetected")
+        notifyListeners("driveDetected", data: ["speed": speed, "app": appState()], retainUntilConsumed: true)
     }
 
     @objc func setMode(_ call: CAPPluginCall) {
@@ -135,6 +186,10 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
     }
 
     public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        if manager === watchManager {
+            if let loc = locations.last { checkDriving(loc) }
+            return
+        }
         for loc in locations {
             let speed: Double? = loc.speed >= 0 ? loc.speed : nil
             let course: Double? = loc.course >= 0 ? loc.course : nil
@@ -295,7 +350,8 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         return rows.compactMap { r in
             guard r.count >= 3, let id = r[0] as? String,
                   let lat = (r[1] as? NSNumber)?.doubleValue, let lon = (r[2] as? NSNumber)?.doubleValue else { return nil }
-            return Cam(id: id, lat: lat, lon: lon, test: false)
+            let dir = r.count >= 4 ? (r[3] as? NSNumber)?.doubleValue : nil
+            return Cam(id: id, lat: lat, lon: lon, test: false, dir: dir)
         }
     }
 }
@@ -307,12 +363,16 @@ struct Cam {
     let lat: Double
     let lon: Double
     let test: Bool
+    let dir: Double? // valvottu kulkusuunta (°), jos tiedossa
 }
 
 struct WarnEngine {
     static let minSpeed = 5.0
     static let aheadDeg = 30.0
     static let rearmM = 1500.0
+    static let dirMax = 90.0
+
+    var fixedDistance: Double? = nil
 
     private var cams: [Cam]
     private var warned = Set<String>()
@@ -341,7 +401,11 @@ struct WarnEngine {
         return d > 180 ? 360 - d : d
     }
 
-    static func warnDistance(_ speed: Double) -> Double { speed < 60 / 3.6 ? 300 : 600 }
+    /// Sama kuin src/engine-pure.js: Auto = noin 22 s ajomatka 300–1000 m, tai kiinteä valinta.
+    static func warnDistance(_ speed: Double, _ fixed: Double?) -> Double {
+        if let f = fixed { return f }
+        return max(300, min(1000, (speed * 22).rounded()))
+    }
 
     static func phrase(_ cam: Cam, _ d: Double) -> String {
         let r = max(100, (d / 100).rounded() * 100)
@@ -362,7 +426,7 @@ struct WarnEngine {
         } else if let p = prev, time > p.time {
             sp = WarnEngine.distance(p.lat, p.lon, lat, lon) / (time - p.time)
         }
-        let limit = WarnEngine.warnDistance(sp)
+        let limit = WarnEngine.warnDistance(sp, fixedDistance)
         var out: [(cam: Cam, d: Double)] = []
         for c in cams {
             if abs(c.lat - lat) > 0.02 || abs(c.lon - lon) > 0.05 {
@@ -375,6 +439,7 @@ struct WarnEngine {
                 continue
             }
             guard let hd = heading else { continue }
+            if let cd = c.dir, WarnEngine.angleDiff(cd, hd) > WarnEngine.dirMax { continue } // vastasuunta
             let ahead = d < 40 || WarnEngine.angleDiff(WarnEngine.bearing(lat, lon, c.lat, c.lon), hd) <= WarnEngine.aheadDeg
             if sp >= WarnEngine.minSpeed && ahead && d <= limit && d >= 40 && !warned.contains(c.id) {
                 warned.insert(c.id)

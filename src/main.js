@@ -29,6 +29,13 @@ export const Koe = registerPlugin('Koe', {
     async ping() {},
     async jsBoot() {},
     async setMode() {},
+    async setAutoStart() {},
+    async volume() {
+      return { volume: 1, route: 'web' };
+    },
+    async addListener() {
+      return { remove() {} };
+    },
     async speak({ text }) {
       speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'fi-FI' }));
     },
@@ -53,13 +60,26 @@ const roadTxt = (it) => (it.road && !new RegExp(`^Tie ${it.road}\\b`).test(it.ti
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // ---------- Asetukset ----------
-const DEFAULT_PREFS = { sound: true, camera: true, accident: true, jam: true, roadwork: true, rest: false, restTypes: { rest: true, services: true } };
+const DEFAULT_PREFS = {
+  sound: true,
+  camera: true,
+  accident: true,
+  jam: true,
+  roadwork: true,
+  rest: false,
+  fuel: false,
+  onlySpeeding: true, // kameran ääni vain, jos ajat yli rajoituksen (kun rajoitus tiedetään)
+  warnDist: 0, // 0 = Auto, muuten 250/500/750/1000 m
+  autoStart: true,
+  restTypes: { rest: true, services: true, fuel: true },
+};
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
 const savePrefs = () => ls.set('prefs', prefs);
 // Varoitetaanko lajista: onnettomuus ja häiriö samalla kytkimellä, levähdys- ja huoltoalue samalla.
 const enabledKind = (k) => (k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
-const shownKind = (k) => (k === 'rest' || k === 'services' ? prefs.restTypes[k] : true);
+const shownKind = (k) => (k === 'rest' || k === 'services' || k === 'fuel' ? prefs.restTypes[k] : true);
+const fixedDistance = () => prefs.warnDist || null;
 
 // ---------- Tila ----------
 export const S = {
@@ -76,7 +96,7 @@ export const S = {
   polling: false,
   mode: ls.get('mode', 'js'), // 'js' | 'native': kumpi moottori puhuu (kehitysversion vertailu)
 };
-let engine = createEngine([]);
+let engine = createEngine([], { fixedDistance });
 let alerts = createAlerts();
 const track = [];
 let mapView = null;
@@ -94,7 +114,16 @@ function setAllItems() {
 
 function setCameras(cams) {
   S.cameras = cams;
-  S.camItems = cams.map((c) => ({ key: `cam:${c.id}`, kind: 'camera', pts: [[c.lat, c.lon]], bearing: null, title: 'Nopeuskamera', text: '', source: 'OpenStreetMap' }));
+  S.camItems = cams.map((c) => ({
+    key: `cam:${c.id}`,
+    kind: 'camera',
+    pts: [[c.lat, c.lon]],
+    bearing: c.dir ?? null,
+    limit: c.limit ?? null,
+    title: 'Nopeuskamera',
+    text: c.limit ? `Rajoitus ${c.limit} km/h` : '',
+    source: 'OpenStreetMap',
+  }));
   engine.setCameras([...cams, ...testPoints()]);
 }
 
@@ -124,14 +153,14 @@ export async function startDrive({ resumed = false } = {}) {
   // Sama kohde ei toistu, vaikka selainosa käynnistyisi uudelleen saman ajon aikana.
   const ds = ls.get('driveState');
   const same = resumed && ds?.id === driveId;
-  engine = createEngine([...S.cameras, ...testPoints()], { warned: same ? ds.cams : [] });
+  engine = createEngine([...S.cameras, ...testPoints()], { warned: same ? ds.cams : [], fixedDistance });
   alerts = createAlerts({ state: same ? ds.alerts : {} });
   setAllItems();
   ls.set('driving', true);
   S.stillSince = null;
   await openLog(driveId);
   log(resumed ? 'drive-resume' : 'drive-start', { mode: S.mode, cams: S.cameras.length, build: BUILD });
-  await Koe.start({ driveId, mode: S.mode, testPoints: testPoints() }).catch((e) => log('err', { where: 'Koe.start', msg: String(e) }));
+  await Koe.start({ driveId, mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch((e) => log('err', { where: 'Koe.start', msg: String(e) }));
   if (native) {
     S.watcherId = await BG.addWatcher(
       { backgroundTitle: 'Autokartta', backgroundMessage: 'Varoitukset ovat päällä', requestPermissions: true, stale: false, distanceFilter: 0 },
@@ -146,6 +175,7 @@ export async function startDrive({ resumed = false } = {}) {
     );
   }
   render();
+  setTimeout(checkVolume, 3000);
 }
 
 export async function stopDrive({ auto = false } = {}) {
@@ -185,11 +215,14 @@ function onLocation(loc, err) {
   S.lastLoc = { ...loc, recv: now, speedEst: r.speed, heading: r.heading };
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
+  const kmh = Math.round((r.speed ?? 0) * 3.6);
   for (const w of r.warnings) {
     const text = phrase(w.cam, w.d);
     const say = S.mode === 'js' && (prefs.camera || w.cam.test);
-    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound });
-    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera' }, w.d, w.cam.id);
+    // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
+    const quiet = prefs.onlySpeeding && !w.cam.test && w.cam.limit != null && kmh <= w.cam.limit;
+    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: w.cam.limit ?? null });
+    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.limit ?? null }, w.d, w.cam.id, { quiet });
   }
 
   // Muut kohteet
@@ -233,12 +266,13 @@ function onLocation(loc, err) {
   } else S.stillSince = null;
 
   mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
+  mapView?.setHeading(hd);
   renderNext();
   if (sheetMode === 'ahead') renderAhead();
 }
 
-function announce(text, item, d, id) {
-  if (prefs.sound) {
+function announce(text, item, d, id, { quiet = false } = {}) {
+  if (prefs.sound && !quiet) {
     const t0 = Date.now();
     Koe.speak({ text, by: 'js', cam: String(id) })
       .then(() => log('speak-called', { ms: Date.now() - t0 }))
@@ -249,6 +283,22 @@ function announce(text, item, d, id) {
   clearTimeout(alertTimer);
   alertTimer = setTimeout(renderNext, 10100);
   renderNext();
+}
+
+// ---------- Äänenvoimakkuus ----------
+let lastVolWarn = 0;
+export async function checkVolume() {
+  if (!isDriving() || !prefs.sound) return;
+  try {
+    const { volume, route } = await Koe.volume();
+    log('volume', { v: Math.round(volume * 100), route });
+    if (volume < 0.25 && Date.now() - lastVolWarn > 10 * 60000) {
+      lastVolWarn = Date.now();
+      flash(`Äänenvoimakkuus on pieni (${Math.round(volume * 100)} %). Nosta ääntä, jotta varoitukset kuuluvat.`, 15000);
+    }
+  } catch {
+    /* ei tukea */
+  }
 }
 
 // ---------- Näkymä ----------
@@ -284,8 +334,9 @@ function renderNext() {
     return;
   }
   $('nextIcon').innerHTML = iconHtml(it.kind);
-  $('nextTitle').textContent = it.kind === 'rest' || it.kind === 'services' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
-  $('nextSub').textContent = [roadTxt(it), it.kind !== 'camera' && it.kind !== 'rest' && it.kind !== 'services' ? it.title : ''].filter(Boolean).join(' · ');
+  $('nextTitle').textContent = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  const place = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel';
+  $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? (it.limit ? `Rajoitus ${it.limit}` : '') : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
 }
 
@@ -331,8 +382,8 @@ function renderAhead(force) {
     ? `<div class="rows">${rows
         .map(
           ({ item, d }) => `<div class="row" data-key="${esc(item.key)}">${iconHtml(item.kind)}<div class="grow"><b>${esc(
-            item.kind === 'camera' ? 'Nopeuskamera' : item.kind === 'rest' || item.kind === 'services' ? item.title : KIND_STYLE[item.kind]?.label,
-          )}</b><small>${esc([roadTxt(item), item.kind === 'camera' || item.kind === 'rest' || item.kind === 'services' ? item.text : item.title].filter(Boolean).join(' · '))}</small></div><span class="dist">${showDist(d)}</span></div>`,
+            item.kind === 'camera' ? 'Nopeuskamera' : ['rest', 'services', 'fuel'].includes(item.kind) ? item.title : KIND_STYLE[item.kind]?.label,
+          )}</b><small>${esc([roadTxt(item), ['camera', 'rest', 'services', 'fuel'].includes(item.kind) ? item.text.split('\n')[0] : item.title].filter(Boolean).join(' · '))}</small></div><span class="dist">${showDist(d)}</span></div>`,
         )
         .join('')}</div><p class="hint">Kohteet samassa suunnassa ${LIST_M / 1000} km:n matkalla. Napauta riviä, kun auto on pysähtynyt.</p>`
     : `<p class="empty">${isDriving() ? (S.lastLoc ? 'Ei kohteita edessä 30 km:n matkalla.' : 'Odotetaan sijaintia…') : 'Ajo ei ole käynnissä.'}</p>`;
@@ -369,18 +420,32 @@ function renderMenu(force) {
   const driving = isDriving();
   const html = `
     <div class="btnrow">${driving ? '<button class="btn danger" data-act="stop">Lopeta ajo</button>' : '<button class="btn primary" data-act="start">Aloita ajo</button>'}</div>
-    <h3>Varoitukset</h3>
+    <h3>Nopeuskamerat</h3>
     <div class="rows">
-      ${sw('camera', prefs.camera, 'Nopeuskamerat', '600 m ennen, alle 60 km/h 300 m')}
+      ${sw('camera', prefs.camera, 'Nopeuskamerat')}
+      ${sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella', 'Kun kameran rajoitus tiedetään; muuten ääni aina')}
+      <div class="row"><span class="grow"><b>Varoitusetäisyys</b><small class="wrap">Auto: noin 22 s ennen (50 km/h 300 m, 100 km/h 600 m)</small></span></div>
+      <div class="seg dist-seg" role="radiogroup">${[0, 250, 500, 750, 1000]
+        .map((m) => `<button role="radio" data-dist="${m}" aria-checked="${prefs.warnDist === m}">${m ? m : 'Auto'}</button>`)
+        .join('')}</div>
+    </div>
+    <h3>Muut varoitukset</h3>
+    <div class="rows">
       ${sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt', '20 km ja 2 km ennen')}
       ${sw('jam', prefs.jam, 'Ruuhkat', '10 km ennen, pääteiden mittauspisteistä')}
       ${sw('roadwork', prefs.roadwork, 'Tietyöt', '2 km ennen, vain liikennettä haittaavat')}
       ${sw('rest', prefs.rest, 'Levähdysalueet', '10 km ja 1 km ennen')}
+      ${sw('fuel', prefs.fuel, 'Huoltoasemat', '5 km ennen')}
     </div>
-    <h3>Levähdysalueet kartalla ja listassa</h3>
+    <h3>Ajo</h3>
+    <div class="rows">
+      ${sw('autoStart', prefs.autoStart, 'Automaattinen käynnistys', 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 min pysähdyksen jälkeen')}
+    </div>
+    <h3>Kartalla ja listassa</h3>
     <div class="rows">
       ${sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet')}
       ${sw('rt-services', prefs.restTypes.services, 'Huoltoalueet')}
+      ${sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat', 'Ei polttoaineen hintoja')}
     </div>
     <h3>Lisää</h3>
     <div class="rows">
@@ -408,6 +473,15 @@ function renderAbout() {
 }
 
 function onSheetClick(e) {
+  const distEl = e.target.closest('[data-dist]');
+  if (distEl) {
+    prefs.warnDist = Number(distEl.dataset.dist);
+    savePrefs();
+    for (const b of document.querySelectorAll('[data-dist]')) b.setAttribute('aria-checked', String(b === distEl));
+    log('prefs', { warnDist: prefs.warnDist });
+    if (isDriving()) Koe.start({ driveId: ls.get('driveId'), mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch(() => {});
+    return;
+  }
   const swEl = e.target.closest('[data-sw]');
   if (swEl) {
     const id = swEl.dataset.sw;
@@ -416,6 +490,7 @@ function onSheetClick(e) {
     savePrefs();
     swEl.setAttribute('aria-checked', String(id.startsWith('rt-') ? prefs.restTypes[id.slice(3)] : prefs[id]));
     log('prefs', { [id]: swEl.getAttribute('aria-checked') });
+    if (id === 'autoStart') Koe.setAutoStart({ enabled: prefs.autoStart }).catch(() => {});
     setAllItems();
     return;
   }
@@ -475,7 +550,20 @@ async function boot() {
     $('recenter').hidden = true;
   };
   document.addEventListener('visibilitychange', () => log('vis', { state: document.visibilityState }));
-  App.addListener('appStateChange', ({ isActive }) => log('app', { active: isActive })).catch(() => {});
+  App.addListener('appStateChange', ({ isActive }) => {
+    log('app', { active: isActive });
+    if (isActive) checkVolume();
+  }).catch(() => {});
+  setInterval(checkVolume, 2 * 60000);
+  // Automaattinen käynnistys: natiivi seuraa merkittäviä sijaintimuutoksia ja ilmoittaa, kun auto liikkuu.
+  Koe.setAutoStart({ enabled: prefs.autoStart }).catch(() => {});
+  Promise.resolve(
+    Koe.addListener('driveDetected', (ev) => {
+      log('drive-detected', { speed: ev?.speed ?? null, app: ev?.app ?? null, driving: isDriving() });
+      if (!prefs.autoStart || isDriving() || !ls.get('onboarded')) return;
+      startDrive().then(() => prefs.sound && Koe.speak({ text: 'Autokartta käynnistyi.', by: 'js', cam: 'auto' }).catch(() => {}));
+    }),
+  ).catch(() => {});
   setInterval(() => isDriving() && log('tick', { vis: document.visibilityState }), 10000);
   setInterval(() => !document.hidden && renderNext(), 5000);
 
