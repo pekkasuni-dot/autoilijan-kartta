@@ -121,3 +121,8 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .vol-row input[type=range] { flex: 1; accent-color: var(--accent); }
 .vol-row output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 .map-btn[hidden] { display: none; }
+/* Sijaintinappi: kohdistin kun kartta ei seuraa, kompassi kun seuraa (neula kääntyy kartan mukana) */
+#recenter .ico-compass { display: none; width: 26px; height: 26px; transform: rotate(var(--bearing, 0deg)); }
+#recenter.following .ico-locate { display: none; }
+#recenter.following .ico-compass { display: block; }
+#recenter:not(.following) .ico-locate { color: var(--auto-cyan); }

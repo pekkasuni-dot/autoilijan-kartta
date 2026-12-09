@@ -117,12 +117,14 @@ function style(url) {
   return s;
 }
 
+const PITCH_3D = 55; // kallistus ajosuunta ylös -tilassa (asteina)
+
 const FINLAND = [
   [19.0, 59.6],
   [31.6, 70.1],
 ];
 
-export function createMap(container, { onPick, onUserMove, northUp: north = false } = {}) {
+export function createMap(container, { onPick, onUserMove, onFollow, northUp: north = false } = {}) {
   let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
   const map = new maplibregl.Map({
@@ -216,13 +218,18 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
     shown.zoom += (zTarget - shown.zoom) * (1 - Math.exp(-dtFrame / 2));
     me.setLngLat([shown.lon, shown.lat]);
     me.setRotation(shown.h);
+    // Ajosuunta ylös = kallistettu 3D-näkymä (kuten Google Mapsissa), oma sijainti ruudun alaosassa.
+    // Pohjoinen ylös = tasainen kartta. Kallistus vaihtuu pehmeästi (aikavakio 0,4 s).
+    const pTarget = northUp ? 0 : PITCH_3D;
+    shown.pitch += (pTarget - shown.pitch) * (1 - Math.exp(-dtFrame / 0.4));
     if (follow) {
       const h = map.getContainer().clientHeight;
       map.jumpTo({
         center: [shown.lon, shown.lat],
         bearing: northUp ? 0 : shown.h,
+        pitch: shown.pitch,
         zoom: shown.zoom,
-        padding: { top: Math.round(h * (northUp ? 0.2 : 0.4)), bottom: 0, left: 0, right: 0 },
+        padding: { top: Math.round(h * (northUp ? 0.2 : 0.5)), bottom: 0, left: 0, right: 0 },
       });
     }
     // Silmukka pysähtyy, kun uutta sijaintia ei ole tullut 5 sekuntiin (auto seisoo tai signaali puuttuu).
@@ -237,7 +244,10 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
 
   for (const ev of ['dragstart', 'pitchstart']) map.on(ev, (e) => {
     if (e.originalEvent) {
-      follow = false;
+      if (follow) {
+        follow = false;
+        onFollow?.(false);
+      }
       onUserMove?.();
     }
   });
@@ -271,7 +281,7 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
       if (!meAdded) {
         me.setLngLat([lon, lat]).addTo(map);
         meAdded = true;
-        shown = { lat, lon, h: heading ?? 0, zoom: map.getZoom() };
+        shown = { lat, lon, h: heading ?? 0, zoom: map.getZoom(), pitch: map.getPitch() };
       }
       if (!rafId && !document.hidden) rafId = requestAnimationFrame(anim);
     },
@@ -287,10 +297,13 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
     },
     setNorthUp(v) {
       northUp = !!v;
-      if (northUp) map.easeTo({ bearing: 0, duration: 400 });
+      // Animaatiosilmukka hoitaa vaihdon ajon aikana; paikallaan (ei uusia sijainteja) käännetään tässä.
+      if (!rafId) map.easeTo({ bearing: northUp ? 0 : (shown?.h ?? map.getBearing()), pitch: northUp ? 0 : PITCH_3D, duration: 500 });
+      if (shown && !rafId) shown.pitch = northUp ? 0 : PITCH_3D;
     },
     recenter() {
       follow = true;
+      onFollow?.(true);
       if (fix && !rafId) rafId = requestAnimationFrame(anim);
     },
     isFollowing: () => follow,

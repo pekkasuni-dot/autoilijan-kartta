@@ -637,7 +637,7 @@ function renderMenu(force) {
     <h3>Kartta</h3>
     <div class="rows">
       <div class="seg dist-seg" role="radiogroup">${[
-        [false, 'Kulkusuunta ylös'],
+        [false, 'Ajosuunta ylös (3D)'],
         [true, 'Pohjoinen ylös'],
       ]
         .map(([v, t]) => `<button role="radio" data-north="${v}" aria-checked="${prefs.northUp === v}">${t}</button>`)
@@ -700,11 +700,8 @@ function onSheetClick(e) {
   }
   const northEl = e.target.closest('[data-north]');
   if (northEl) {
-    prefs.northUp = northEl.dataset.north === 'true';
-    savePrefs();
+    setNorthUp(northEl.dataset.north === 'true');
     setRadio('data-north', northEl);
-    mapView?.setNorthUp(prefs.northUp);
-    log('prefs', { northUp: prefs.northUp });
     return;
   }
   const distEl = e.target.closest('[data-dist]');
@@ -804,9 +801,16 @@ async function boot() {
     Koe.setAudio({ volume: prefs.voiceVolume }).catch(() => {});
     log('prefs', { voiceVolume: prefs.voiceVolume });
   });
+  // Sijaintinappi kuten Google Mapsissa: kun kartta ei seuraa, nappi keskittää omaan sijaintiin.
+  // Kun kartta jo seuraa, nappi on kompassi ja vaihtaa tasaisen pohjoinen ylös -näkymän ja 3D-ajosuuntanäkymän välillä.
   $('recenter').onclick = () => {
-    mapView?.recenter();
-    $('recenter').hidden = true;
+    if (!mapView) return;
+    if (!mapView.isFollowing()) {
+      mapView.recenter();
+      log('map', { follow: true });
+      return;
+    }
+    setNorthUp(!prefs.northUp);
   };
   document.addEventListener('visibilitychange', () => log('vis', { state: document.visibilityState }));
   App.addListener('appStateChange', ({ isActive }) => {
@@ -837,8 +841,13 @@ async function boot() {
       if (!isStopped()) return;
       renderDetails(key);
     },
-    onUserMove: () => ($('recenter').hidden = false),
+    onFollow: setFollowBtn,
     northUp: prefs.northUp,
+  });
+  setFollowBtn(true);
+  // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
+  mapView.map.on('rotate', () => {
+    $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
   });
   if (!mapView.hasBasemap) $('credit').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic';
 
@@ -883,3 +892,17 @@ export const devApi = {
   minSpeed: MIN_SPEED,
   kinds: KINDS,
 };
+
+function setFollowBtn(following) {
+  const b = $('recenter');
+  b.classList.toggle('following', following);
+  b.setAttribute('aria-label', following ? (prefs.northUp ? 'Ajosuunta ylös, 3D' : 'Pohjoinen ylös') : 'Seuraa sijaintia');
+}
+
+function setNorthUp(v) {
+  prefs.northUp = v;
+  savePrefs();
+  mapView?.setNorthUp(v);
+  setFollowBtn(mapView?.isFollowing() ?? true);
+  log('prefs', { northUp: v });
+}
