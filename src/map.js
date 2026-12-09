@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { KIND_STYLE, drawIcon } from './icons.js';
+import { KIND_STYLE, drawIcon, drawCameraSign } from './icons.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
@@ -156,12 +156,19 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
       source: 'items',
       filter: ['==', ['geometry-type'], 'Point'],
       layout: {
-        'icon-image': ['concat', 'k-', ['get', 'kind']],
+        // Kamera, jonka rajoitus tiedetään: liikennemerkki + kamerasymboli (kuvat piirretään tarvittaessa).
+        'icon-image': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']], ['concat', 'cam-', ['to-string', ['get', 'limit']]], ['concat', 'k-', ['get', 'kind']]],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 12, 0.85, 15, 1],
         'icon-allow-overlap': true,
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
+    });
+    map.on('styleimagemissing', (e) => {
+      const m = /^cam-(\d+)$/.exec(e.id);
+      if (!m || map.hasImage(e.id)) return;
+      const img = drawCameraSign(Number(m[1]));
+      map.addImage(e.id, img.data, { pixelRatio: img.ratio });
     });
     map.on('click', 'item-icons', (e) => onPick?.(e.features[0]?.properties?.key));
     map.on('click', 'item-lines', (e) => onPick?.(e.features[0]?.properties?.key));
@@ -244,6 +251,7 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
           const st = KIND_STYLE[it.kind] || KIND_STYLE.disruption;
           const props = { key: it.key, kind: it.kind, color: st.color, prio: st.prio };
           if (it.bearing != null) props.dir = it.bearing;
+          if (it.kind === 'camera' && it.limit != null) props.limit = it.limit;
           const mid = it.pts[Math.floor(it.pts.length / 2)];
           features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [mid[1], mid[0]] }, properties: props });
           if (it.pts.length > 1) {
