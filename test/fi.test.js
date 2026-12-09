@@ -99,3 +99,26 @@ test('kiinteä data sopimuksesta', () => {
   assert.deepEqual(r.places.map((p) => [p.kind, p.title, p.text]), [['rest', 'Hirvikangas', 'Palvelut: WC, ruokailu'], ['services', 'Huoltoalue', '']]);
   assert.equal(isValidPlaces(fc), false); // liian vähän kohteita
 });
+
+test('tietyöt: vaihe, työaika, tuleva ja pelkkä nopeusrajoitus', async () => {
+  const { roadworkImpacts, inWorkingHours, helsinkiNow } = await import('../src/fi-pure.js');
+  // 2026-12-09 ke klo 18.00 Suomen aikaa
+  const T = Date.parse('2026-12-09T16:00:00Z');
+  assert.deepEqual(helsinkiNow(T), { day: 3, min: 18 * 60 });
+  const ph = (o) => ({ roadWorkPhases: [{ severity: 'high', timeAndDuration: { startTime: '2026-05-01T00:00:00Z', endTime: '2027-10-31T00:00:00Z' }, ...o }] });
+  assert.equal(roadworkImpacts(ph({}), '', T), true);
+  assert.equal(roadworkImpacts(ph({ timeAndDuration: { startTime: '2027-04-01T00:00:00Z' } }), '', T), 'ei-vaihetta-nyt');
+  const days = (s, e) => ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'].map((weekday) => ({ weekday, startTime: s, endTime: e }));
+  assert.equal(roadworkImpacts(ph({ workingHours: days('07:00:00', '17:00:00') }), '', T), 'ei-tyoaikaa');
+  assert.equal(roadworkImpacts(ph({ workingHours: days('07:00', '20:00') }), '', T), true);
+  assert.equal(inWorkingHours([{ weekday: 'TUESDAY', startTime: '22:00', endTime: '06:00' }], Date.parse('2026-12-09T02:00:00Z')), true); // ke 04.00
+  assert.equal(inWorkingHours([{ weekday: 'outo' }], T), true);
+  const onlySpeed = { roadWorkPhases: [{ severity: 'low', restrictions: [{ type: 'SPEED_LIMIT', restriction: { name: 'Nopeusrajoitus', quantity: 50 } }] }] };
+  assert.equal(roadworkImpacts(onlySpeed, 'Nopeusrajoitus 50 km/h', T), 'ei-haittaa');
+  const lane = { roadWorkPhases: [{ severity: 'low', restrictions: [{ type: 'SINGLE_LANE_CLOSED' }] }] };
+  assert.equal(roadworkImpacts(lane, '', T), true);
+  const skipped = {};
+  const items = parseMessages({ features: [ann('road work', 'Tuleva', { timeAndDuration: { startTime: '2026-12-20T00:00:00Z' }, roadWorkPhases: [{ severity: 'high' }] })] }, T, skipped);
+  assert.equal(items.length, 0);
+  assert.deepEqual(skipped, { tuleva: 1 });
+});

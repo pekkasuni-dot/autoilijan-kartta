@@ -108,7 +108,9 @@ export async function poll({ lat, lon, heading, now = Date.now(), force = false 
     state.lastRw = now;
     jobs.push(
       getJson(`${DT}/api/traffic-message/v2/roadworks?${box}`).then((fc) => {
-        state.roadworks = parseMessages(fc, now);
+        const skipped = {};
+        state.roadworks = parseMessages(fc, now, skipped);
+        log('roadworks', { used: state.roadworks.length, all: fc?.features?.length ?? 0, skipped });
         return ['rw', state.roadworks.length, fc?.features?.length ?? 0];
       }),
     );

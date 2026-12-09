@@ -59,17 +59,73 @@ function roadOf(a) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-const IMPACT_RE = /(suljettu|pysäyt|ohjataan|kiertotie|kapea|kaista|liikennevalo|odotus|jono|vuorottai|nopeusrajoitus|hidast)/i;
+// Tekstistä tunnistettava haitta. Pelkkä nopeusrajoitus ei riitä: lähes jokaisessa tietyössä on alennettu rajoitus,
+// myös silloin, kun työmaalla ei tehdä mitään (koeajo 9.12.2026: lähes kaikki varoitetut tietyöt olivat tyhjiä).
+const IMPACT_RE = /(suljettu|pysäyt|ohjataan|kiertotie|kapea|kaista|liikennevalo|odotus|jono|vuorottai)/i;
+// Rajoitukset, jotka eivät yksin tee tietyöstä varoitettavaa (nopeus- ja mittarajoitukset).
+const MINOR_RESTRICTION = /^(speed_?limit|speedlimit|weight|height|width|length|axle|max_?)/;
 
-/** Haittaako tietyö liikennettä (v1-määrittely: tietyöstä varoitetaan vain silloin). */
-export function roadworkImpacts(a, text) {
-  for (const ph of a?.roadWorkPhases || []) {
-    const sev = norm(ph.severity);
-    if (sev === 'high' || sev === 'highest') return true;
-    if (Array.isArray(ph.restrictions) && ph.restrictions.length) return true;
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+/** Suomen aika: { day: 0–6 (su = 0), min: minuutit vuorokauden alusta }. */
+export function helsinkiNow(now) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now));
+  const get = (t) => parts.find((p) => p.type === t)?.value || '';
+  return { day: WEEKDAYS.indexOf(get('weekday').toLowerCase()), min: Number(get('hour')) * 60 + Number(get('minute')) };
+}
+const hm = (t) => {
+  const m = String(t || '').match(/(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/** Onko vaiheen työaika nyt (workingHours: [{ weekday, startTime, endTime }]). Ei työaikoja -> true. */
+export function inWorkingHours(hours, now) {
+  if (!Array.isArray(hours) || !hours.length) return true;
+  const { day, min } = helsinkiNow(now);
+  let parsed = false;
+  for (const h of hours) {
+    const wd = WEEKDAYS.indexOf(norm(h?.weekday).replace(/[^a-z]/g, ''));
+    const a = hm(h?.startTime);
+    const b = hm(h?.endTime);
+    if (wd < 0 || a == null || b == null) continue;
+    parsed = true;
+    if (a < b ? wd === day && min >= a && min < b : (wd === day && min >= a) || (wd === (day + 6) % 7 && min < b)) return true;
+  }
+  return !parsed; // tuntematon muoto -> ei suodateta
+}
+
+const activeAt = (tad, now) => {
+  const a = time(tad?.startTime);
+  const b = time(tad?.endTime);
+  return (a == null || a <= now) && (b == null || b >= now);
+};
+
+/**
+ * Haittaako tietyö liikennettä juuri nyt (v1-määrittely: tietyöstä varoitetaan vain silloin).
+ * Palauttaa true tai syyn, miksi ohitetaan ('ei-vaihetta-nyt', 'ei-tyoaikaa', 'ei-haittaa').
+ */
+export function roadworkImpacts(a, text, now = Date.now()) {
+  const phases = Array.isArray(a?.roadWorkPhases) ? a.roadWorkPhases : [];
+  if (phases.length) {
+    const inTime = phases.filter((ph) => activeAt(ph?.timeAndDuration, now));
+    if (!inTime.length) return 'ei-vaihetta-nyt';
+    const working = inTime.filter((ph) => inWorkingHours(ph?.workingHours, now));
+    if (!working.length) return 'ei-tyoaikaa';
+    let known = false;
+    for (const ph of working) {
+      const sev = norm(ph?.severity);
+      if (sev) known = true;
+      if (sev === 'high' || sev === 'highest') return true;
+      for (const r of Array.isArray(ph?.restrictions) ? ph.restrictions : []) {
+        known = true;
+        const t = norm(r?.type).replace(/ /g, '_');
+        if (t && !MINOR_RESTRICTION.test(t)) return true;
+        if (!t && IMPACT_RE.test(r?.restriction?.name || '')) return true;
+      }
+    }
+    if (known) return 'ei-haittaa';
   }
   const names = (a?.features || []).map((f) => f?.name || '').join(' ');
-  return IMPACT_RE.test(`${names} ${text}`);
+  return IMPACT_RE.test(`${names} ${text}`) ? true : 'ei-haittaa';
 }
 
 /** Tiedotteen tekstit näytettäväksi (otsikko, sijainti, kommentti, ominaisuudet). */
@@ -84,7 +140,7 @@ function textOf(a) {
  * Liikennetiedotteet ja tietyöt (GeoJSON FeatureCollection) -> kohteet.
  * Lopetetut ja perutut tiedotteet ohitetaan. Onnettomuus tunnistetaan tiedotetyypistä tai otsikosta.
  */
-export function parseMessages(fc, now = Date.now()) {
+export function parseMessages(fc, now = Date.now(), skipped = {}) {
   const out = [];
   for (const f of fc?.features || []) {
     const p = f?.properties || {};
@@ -98,7 +154,11 @@ export function parseMessages(fc, now = Date.now()) {
     const text = textOf(a);
     let kind;
     if (sType.includes('roadwork')) {
-      if (!roadworkImpacts(a, `${title} ${text}`)) continue;
+      const why = roadworkImpacts(a, `${title} ${text}`, now);
+      if (why !== true) {
+        skipped[why] = (skipped[why] || 0) + 1;
+        continue;
+      }
       kind = 'roadwork';
     } else if (sType.includes('weight') || sType.includes('exempted')) {
       continue;
@@ -109,6 +169,11 @@ export function parseMessages(fc, now = Date.now()) {
     const start = time(tad.startTime);
     const end = time(tad.endTime);
     if (end != null && end < now) continue;
+    // Tuleva tietyö (alkaa myöhemmin) ei ole vielä tiellä.
+    if (kind === 'roadwork' && start != null && start > now) {
+      skipped['tuleva'] = (skipped['tuleva'] || 0) + 1;
+      continue;
+    }
     out.push({
       key: `fi:${p.situationId || f.id || `${pts[0][0]},${pts[0][1]}`}`,
       kind,

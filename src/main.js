@@ -18,6 +18,7 @@ import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
 import { limitAt, limitsStatus } from './limits.js';
 import { overspeed } from './limits-pure.js';
+import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { log, openLog } from './log.js';
@@ -132,6 +133,7 @@ let alerts = createAlerts();
 const track = [];
 let mapView = null;
 let alertTimer = null;
+const nextTracker = createNext();
 
 export const testPoints = () => ls.get('testPoints', []);
 export const isDriving = () => ls.get('driving', false);
@@ -191,6 +193,8 @@ export async function startDrive({ resumed = false } = {}) {
   S.stillSince = null;
   S.gpsLost = false;
   S.over = false;
+  S.top = null;
+  nextTracker.reset();
   if (!resumed) S.lastLoc = null;
   await openLog(driveId);
   log(resumed ? 'drive-resume' : 'drive-start', { mode: S.mode, cams: S.cameras.length, build: BUILD });
@@ -258,7 +262,9 @@ function onLocation(loc, err) {
     const say = S.mode === 'js' && (prefs.camera || w.cam.test);
     // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
     // Kameran oma rajoitus ensin, muuten tien rajoitus.
-    const lim = w.cam.limit ?? S.roadLimit;
+    // Pienempi kameran (OSM) ja tien hetkellisestä rajoituksesta: ääni mieluummin kerran liikaa kuin liian vähän.
+    const lims = [w.cam.limit, S.roadLimit].filter((x) => x != null);
+    const lim = lims.length ? Math.min(...lims) : null;
     const quiet = prefs.onlySpeeding && !w.cam.test && lim != null && kmh <= lim;
     log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: w.cam.limit ?? null, road: S.roadLimit });
     if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.limit ?? null }, w.d, w.cam.id, { quiet });
@@ -276,13 +282,19 @@ function onLocation(loc, err) {
 
   // Edessä-lista: kamerat + muut, lähin ensin.
   const hd = r.heading ?? farHeading;
+  // Kaukaiset kamerat jäljen suunnalla (tasaisempi kaarteissa), lähellä olevat hetkellisellä suunnalla.
   const cams = prefs.camera
     ? S.camItems
         .filter((c) => Math.abs(c.pts[0][0] - lat) < 0.3 && Math.abs(c.pts[0][1] - lon) < 0.6)
-        .map((c) => ({ item: c, d: aheadOf(c, lat, lon, hd).ahead?.d }))
+        .map((c) => {
+          const near = Math.abs(c.pts[0][0] - lat) < 0.03 && Math.abs(c.pts[0][1] - lon) < 0.06;
+          return { item: c, d: aheadOf(c, lat, lon, near ? hd : farHeading ?? hd).ahead?.d };
+        })
         .filter((x) => x.d != null && x.d <= LIST_M)
     : [];
   S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
+  const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
+  S.top = nextTracker.update({ list: wanted.length ? wanted : S.lastAhead, lat, lon, now });
 
   // Reaaliaikainen data (aikavälein, ei päällekkäin)
   if (!S.polling) {
@@ -404,7 +416,7 @@ export function flash(msg, ms = 7000) {
 
 function renderNext() {
   const card = $('next');
-  const top = S.lastAhead.find((x) => x.item.kind === 'camera' || enabledKind(x.item.kind)) || S.lastAhead[0];
+  const top = S.top; // pysyy samana, kunnes ohitettu (next-pure.js)
   // Kortti pienenee takaisin 10 s kuluttua tai kun kohde on ohitettu.
   const still = S.next && S.lastAhead.some((x) => x.item.key === S.next.item.key);
   const alerting = S.next && S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000);

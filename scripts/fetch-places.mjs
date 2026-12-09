@@ -104,6 +104,8 @@ function segDist(lat, lon, a, b) {
   const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy)));
   return Math.hypot(ax + t * dx, ay + t * dy);
 }
+// Tieluokka: kamera on yleensä pääväylällä, joten risteävä pienempi tie ei saa määrätä rajoitusta.
+const RANK = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, unclassified: 5, residential: 6 };
 function roadIndex(els) {
   const out = [];
   for (const e of els) {
@@ -111,7 +113,7 @@ function roadIndex(els) {
     const lim = limitOf(e.tags?.maxspeed);
     if (e.type !== 'way' || g.length < 2 || lim == null) continue;
     const lats = g.map((p) => p.lat), lons = g.map((p) => p.lon);
-    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim });
+    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
   }
   return out;
 }
@@ -121,7 +123,9 @@ function roadLimit(lat, lon, roads, maxM = 35) {
     if (lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
     let d = Infinity;
     for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
-    if (d <= maxM && (!best || d < best.d)) best = { d, lim: r.lim };
+    // Korkeimman tieluokan teistä pienin rajoitus 35 m:n sisällä: rajoitusalueen rajalla ja risteyksissä lähin
+    // tienpätkä voi olla väärä (koeajo 9.12.2026: Yppärin kamera vt 8, näytti 100, oikea 80).
+    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, rank: r.rank };
   }
   return best ? best.lim : null;
 }

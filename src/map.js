@@ -174,6 +174,57 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
   let meAdded = false;
   let follow = true;
   let lastH = null;
+  let fix = null; // viimeisin sijainti {lat, lon, heading, speed, t}
+  let shown = null; // näytetty (pehmennetty) {lat, lon, h, zoom}
+  let rafId = 0;
+  let lastFrame = 0;
+  const M_LAT = 111320;
+  const angDelta = (a, b) => ((b - a + 540) % 360) - 180;
+
+  function anim(ts) {
+    rafId = 0;
+    if (!fix || document.hidden) return;
+    const dtFrame = Math.min(0.1, lastFrame ? (ts - lastFrame) / 1000 : 0.016);
+    lastFrame = ts;
+    // Ennuste: viimeisin sijainti + nopeus x aika suuntaan (enintään 1,5 s eteenpäin).
+    const age = Math.min(1.5, (ts - fix.t) / 1000);
+    let plat = fix.lat;
+    let plon = fix.lon;
+    if (fix.heading != null && fix.speed > 1) {
+      const dist = fix.speed * age;
+      const r = (fix.heading * Math.PI) / 180;
+      plat += (dist * Math.cos(r)) / M_LAT;
+      plon += (dist * Math.sin(r)) / (M_LAT * Math.cos((fix.lat * Math.PI) / 180));
+    }
+    // Pehmennys kohti ennustetta (aikavakio 0,3 s); iso hyppy (yli 200 m) siirretään heti.
+    const jump = Math.abs(plat - shown.lat) * M_LAT > 200 || Math.abs(plon - shown.lon) * M_LAT * 0.5 > 200;
+    const k = jump ? 1 : 1 - Math.exp(-dtFrame / 0.3);
+    shown.lat += (plat - shown.lat) * k;
+    shown.lon += (plon - shown.lon) * k;
+    if (fix.heading != null) shown.h = (shown.h + angDelta(shown.h, fix.heading) * (1 - Math.exp(-dtFrame / 0.5)) + 360) % 360;
+    const kmh = fix.speed * 3.6;
+    const zTarget = kmh < 40 ? 15.5 : kmh < 80 ? 14.5 : 13.5;
+    shown.zoom += (zTarget - shown.zoom) * (1 - Math.exp(-dtFrame / 2));
+    me.setLngLat([shown.lon, shown.lat]);
+    me.setRotation(shown.h);
+    if (follow) {
+      const h = map.getContainer().clientHeight;
+      map.jumpTo({
+        center: [shown.lon, shown.lat],
+        bearing: northUp ? 0 : shown.h,
+        zoom: shown.zoom,
+        padding: { top: Math.round(h * (northUp ? 0.2 : 0.4)), bottom: 0, left: 0, right: 0 },
+      });
+    }
+    // Silmukka pysähtyy, kun uutta sijaintia ei ole tullut 5 sekuntiin (auto seisoo tai signaali puuttuu).
+    if (ts - fix.t < 5000) rafId = requestAnimationFrame(anim);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && fix && !rafId) {
+      lastFrame = 0;
+      rafId = requestAnimationFrame(anim);
+    }
+  });
 
   for (const ev of ['dragstart', 'pitchstart']) map.on(ev, (e) => {
     if (e.originalEvent) {
@@ -203,25 +254,16 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
       });
     },
     setMe({ lat, lon, heading, speed }) {
-      me.setLngLat([lon, lat]);
+      // Sijainti tulee noin kerran sekunnissa. Nuoli ja kartta liikkuvat sulavasti animaatiosilmukassa (anim),
+      // joka ennustaa sijainnin nopeuden ja suunnan perusteella fixien välissä (koeajo 9.12.2026: nuoli töksähteli).
       el.classList.toggle('dir', heading != null);
-      me.setRotation(heading ?? 0); // kartan mukana: kulkusuunta ylös -tilassa osoittaa ylös, pohjoinen ylös -tilassa kulkusuuntaan
+      fix = { lat, lon, heading, speed: speed || 0, t: performance.now() };
       if (!meAdded) {
-        me.addTo(map);
+        me.setLngLat([lon, lat]).addTo(map);
         meAdded = true;
+        shown = { lat, lon, h: heading ?? 0, zoom: map.getZoom() };
       }
-      if (!follow || document.hidden) return;
-      const kmh = (speed || 0) * 3.6;
-      const zoom = kmh < 40 ? 15.5 : kmh < 80 ? 14.5 : 13.5;
-      const h = map.getContainer().clientHeight;
-      map.easeTo({
-        center: [lon, lat],
-        bearing: northUp ? 0 : heading ?? map.getBearing(),
-        zoom,
-        padding: { top: Math.round(h * (northUp ? 0.2 : 0.4)), bottom: 0, left: 0, right: 0 },
-        duration: 900,
-        easing: (t) => t,
-      });
+      if (!rafId && !document.hidden) rafId = requestAnimationFrame(anim);
     },
     /** Vastasuunnan kohteet (kamerat, ruuhkat) himmeiksi: kohteen suunta yli 90° omasta. */
     setHeading(h) {
@@ -239,6 +281,7 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
     },
     recenter() {
       follow = true;
+      if (fix && !rafId) rafId = requestAnimationFrame(anim);
     },
     isFollowing: () => follow,
   };

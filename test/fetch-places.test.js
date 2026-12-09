@@ -46,3 +46,17 @@ test('varakopio vastaa suni-datan tuotetta', () => {
 test('nopeusrajoituksen tulkinta', () => {
   assert.deepEqual(['80', '60 km/h', 'FI:urban', 'none', '30 mph', null].map(limitOf), [80, 60, 50, null, null, null]);
 });
+
+test('kameran rajoitus: pääväylän pienin rajoitus 35 m:n sisällä', () => {
+  const osm = {
+    elements: [
+      { type: 'node', id: 900, lat: 64.3, lon: 24.5, tags: { highway: 'speed_camera' } },
+      // Pääväylä kahtena pätkänä: 100 (lähin, 5 m) ja 80 (20 m). Risteävä pikkutie 50 (2 m).
+      { type: 'way', id: 901, tags: { highway: 'trunk', maxspeed: '100' }, geometry: [{ lat: 64.3, lon: 24.50009 }, { lat: 64.31, lon: 24.50009 }] },
+      { type: 'way', id: 902, tags: { highway: 'trunk', maxspeed: '80' }, geometry: [{ lat: 64.29, lon: 24.5004 }, { lat: 64.3, lon: 24.5004 }] },
+      { type: 'way', id: 903, tags: { highway: 'residential', maxspeed: '50' }, geometry: [{ lat: 64.30002, lon: 24.49 }, { lat: 64.30002, lon: 24.51 }] },
+    ],
+  };
+  const cam = build(osm, new Date('2026-12-09T00:00:00Z')).features.find((f) => f.properties.laji === 'nopeuskamera');
+  assert.equal(cam.properties.rajoitus, 80);
+});
