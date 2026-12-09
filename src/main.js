@@ -17,7 +17,7 @@ import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
 import { limitAt, limitsStatus } from './limits.js';
-import { overspeed } from './limits-pure.js';
+import { overspeed, isWinter } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
@@ -145,6 +145,9 @@ function setAllItems() {
   mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
 }
 
+// Kameran rajoitus nyt: talvella talvirajoitus, jos OSM:ssä on sellainen (maxspeed:conditional "80 @ winter").
+const camLimit = (c) => (c.winter != null && isWinter(new Date()) ? c.winter : c.limit ?? null);
+
 function setCameras(cams) {
   S.cameras = cams;
   S.camItems = cams.map((c) => ({
@@ -152,9 +155,9 @@ function setCameras(cams) {
     kind: 'camera',
     pts: [[c.lat, c.lon]],
     bearing: c.dir ?? null,
-    limit: c.limit ?? null,
+    limit: camLimit(c),
     title: 'Nopeuskamera',
-    text: c.limit ? `Rajoitus ${c.limit} km/h` : '',
+    text: camLimit(c) ? `Rajoitus ${camLimit(c)} km/h${c.winter != null ? ` (kesällä ${c.limit}, talvella ${c.winter})` : ''}` : '',
     source: 'OpenStreetMap',
   }));
   engine.setCameras([...cams, ...testPoints()]);
@@ -263,11 +266,11 @@ function onLocation(loc, err) {
     // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
     // Kameran oma rajoitus ensin, muuten tien rajoitus.
     // Pienempi kameran (OSM) ja tien hetkellisestä rajoituksesta: ääni mieluummin kerran liikaa kuin liian vähän.
-    const lims = [w.cam.limit, S.roadLimit].filter((x) => x != null);
+    const lims = [w.cam.test ? null : camLimit(w.cam), S.roadLimit].filter((x) => x != null);
     const lim = lims.length ? Math.min(...lims) : null;
     const quiet = prefs.onlySpeeding && !w.cam.test && lim != null && kmh <= lim;
-    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: w.cam.limit ?? null, road: S.roadLimit });
-    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.limit ?? null }, w.d, w.cam.id, { quiet });
+    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: camLimit(w.cam), road: S.roadLimit });
+    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.test ? null : camLimit(w.cam) }, w.d, w.cam.id, { quiet });
   }
 
   // Muut kohteet

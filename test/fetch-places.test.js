@@ -60,3 +60,15 @@ test('kameran rajoitus: pääväylän pienin rajoitus 35 m:n sisällä', () => {
   const cam = build(osm, new Date('2026-12-09T00:00:00Z')).features.find((f) => f.properties.laji === 'nopeuskamera');
   assert.equal(cam.properties.rajoitus, 80);
 });
+
+test('kameran talvirajoitus maxspeed:conditional-tagista', () => {
+  const osm = {
+    elements: [
+      { type: 'node', id: 910, lat: 64.45979, lon: 24.257995, tags: { highway: 'speed_camera' } },
+      { type: 'way', id: 144197326, tags: { highway: 'trunk', maxspeed: '100', 'maxspeed:conditional': '80 @ winter' }, geometry: [{ lat: 64.455, lon: 24.25 }, { lat: 64.465, lon: 24.266 }] },
+    ],
+  };
+  const cam = build(osm, new Date('2026-12-09T00:00:00Z')).features.find((f) => f.properties.laji === 'nopeuskamera');
+  assert.equal(cam.properties.rajoitus, 100);
+  assert.equal(cam.properties.talvirajoitus, 80);
+});

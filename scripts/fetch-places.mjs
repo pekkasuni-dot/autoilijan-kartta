@@ -1,7 +1,8 @@
 // Sovelluksen mukana tuleva kiinteä data (varakopio): public/kohteet.geojson (sopimus suni.autokartta.kohteet/1)
-// ja siitä natiivin vertailumoottorin kamerat public/cameras.json ({ count, cameras: [[id, lat, lon, ajosuunta|null, rajoitus|null]] }).
+// ja siitä natiivin vertailumoottorin kamerat public/cameras.json ({ count, cameras: [[id, lat, lon, ajosuunta|null, rajoitus|null, talvirajoitus|null]] }).
 // Ensisijaisesti suni-datan julkaisema tiedosto; jos sitä ei saada, sama sisältö haetaan Overpassista tällä
 // skriptillä (sama logiikka kuin suni-datan autokartta/autokartta_kohteet.py). Data © OpenStreetMapin tekijät, ODbL.
+import { parseConditional, parseSpeed } from '../src/limits-pure.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const PLACES_URL = process.env.VITE_PLACES_URL || 'https://autokartta-data.suniapps.com/v1/kohteet.geojson';
@@ -106,6 +107,12 @@ function segDist(lat, lon, a, b) {
 }
 // Tieluokka: kamera on yleensä pääväylällä, joten risteävä pienempi tie ei saa määrätä rajoitusta.
 const RANK = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, unclassified: 5, residential: 6 };
+// Talvirajoitus (Suomi: maxspeed:conditional "80 @ winter" tai kuukausiväli, maxspeed:winter). Arvioidaan keskitalven päivänä.
+const MIDWINTER = new Date('2027-01-15T12:00:00Z');
+export function winterOf(tags) {
+  if (!tags) return null;
+  return parseConditional(tags['maxspeed:conditional'], MIDWINTER) ?? parseSpeed(tags['maxspeed:winter']) ?? parseSpeed(tags['maxspeed:seasonal:winter']);
+}
 function roadIndex(els) {
   const out = [];
   for (const e of els) {
@@ -113,7 +120,7 @@ function roadIndex(els) {
     const lim = limitOf(e.tags?.maxspeed);
     if (e.type !== 'way' || g.length < 2 || lim == null) continue;
     const lats = g.map((p) => p.lat), lons = g.map((p) => p.lon);
-    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
+    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, win: winterOf(e.tags), rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
   }
   return out;
 }
@@ -125,9 +132,9 @@ function roadLimit(lat, lon, roads, maxM = 35) {
     for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
     // Korkeimman tieluokan teistä pienin rajoitus 35 m:n sisällä: rajoitusalueen rajalla ja risteyksissä lähin
     // tienpätkä voi olla väärä (koeajo 9.12.2026: Yppärin kamera vt 8, näytti 100, oikea 80).
-    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, rank: r.rank };
+    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, win: r.win, rank: r.rank };
   }
-  return best ? best.lim : null;
+  return best ? { lim: best.lim, win: best.win } : null;
 }
 const pt = (lat, lon) => ({ type: 'Point', coordinates: [+lon.toFixed(6), +lat.toFixed(6)] });
 const PALVELU = { toilets: 'wc', fuel: 'polttoaine', restaurant: 'ruoka', fast_food: 'ruoka', cafe: 'kahvila' };
@@ -147,8 +154,13 @@ export function build(osm, now = new Date()) {
     const d = dirOf(tags);
     if (d != null) p.suunta = d;
     if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
-    const lim = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed) ?? roadLimit(lat, lon, roads);
+    const own = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed);
+    const road = own == null ? roadLimit(lat, lon, roads) : null;
+    const lim = own ?? road?.lim ?? null;
+    const win = own != null ? winterOf(tags) ?? winterOf(relTags) : road?.win ?? null;
     if (lim != null) p.rajoitus = lim;
+    // Talvirajoitus erikseen, jos eri kuin kesällä (koeajo 9.12.2026: Yppäri vt 8 "80 @ winter").
+    if (win != null && win !== lim) p.talvirajoitus = win;
     feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: p });
   };
   for (const e of els) if (e.type === 'node' && e.tags?.highway === 'speed_camera') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
@@ -234,8 +246,8 @@ async function main() {
     source: 'OpenStreetMap (© OpenStreetMapin tekijät, ODbL)',
     fetched: fc.generated,
     count: cams.length,
-    // [id, lat, lon, ajosuunta|null, rajoitus|null] (natiivi vertailumoottori, KoePlugin.swift)
-    cameras: cams.map((f) => [f.properties.osm, f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.ajosuunta ?? null, f.properties.rajoitus ?? null]),
+    // [id, lat, lon, ajosuunta|null, rajoitus|null, talvirajoitus|null] (natiivi vertailumoottori, KoePlugin.swift)
+    cameras: cams.map((f) => [f.properties.osm, f.geometry.coordinates[1], f.geometry.coordinates[0], f.properties.ajosuunta ?? null, f.properties.rajoitus ?? null, f.properties.talvirajoitus ?? null]),
   };
   writeFileSync(new URL('../public/cameras.json', import.meta.url), JSON.stringify(camsOut));
   const lim = cams.filter((f) => f.properties.rajoitus != null).length;
