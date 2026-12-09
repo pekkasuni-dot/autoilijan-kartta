@@ -17,6 +17,7 @@
     "@capacitor/app": "7.1.2",
     "@capacitor/core": "7.6.11",
     "@capacitor/filesystem": "7.1.9",
+    "@capacitor/haptics": "7.0.5",
     "@capacitor/ios": "7.6.11",
     "@capacitor/share": "7.0.4",
     "@protomaps/basemaps": "5.7.2",

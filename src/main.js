@@ -7,6 +7,7 @@
 //   pitkän ajon testejä. Yhteenveto ja lokien jako: Valikko > Kehittäjä.
 import './vendor/suni-ui/suni-ui.css';
 import './vendor/suni-ui/suni-ui.js';
+import { haptic, hapticsSupported, initHaptics } from './haptics.js';
 import './style.css';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
@@ -99,6 +100,8 @@ const DEFAULT_PREFS = {
   voiceVolume: 1, // varoitusten voimakkuus suhteessa puhelimen äänenvoimakkuuteen
   northUp: false, // kartta pohjoinen ylös (muuten kulkusuunta ylös)
   restTypes: { rest: true, services: true, fuel: true },
+  signal: true, // liikennevalokamerat (OSM enforcement=traffic_signals)
+  haptics: true, // värinäpalaute (vain sovelluksessa)
 };
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
@@ -150,10 +153,11 @@ const camLimit = (c) => (c.winter != null && isWinter(new Date()) ? c.winter : c
 
 // Omat kamerat: käyttäjän merkitsemät puuttuvat kamerat (Edessä > Merkitse kamera tähän), vain tässä puhelimessa.
 export const userCams = () => ls.get('userCams', []);
-const allCams = () => [...S.cameras, ...userCams()];
+const allCams = () => [...(prefs.signal ? S.cameras : S.cameras.filter((c) => c.type !== 'signal')), ...userCams()];
 
-function setCameras(cams) {
-  S.cameras = cams;
+function setCameras(all) {
+  S.cameras = all;
+  const cams = prefs.signal ? all : all.filter((c) => c.type !== 'signal');
   S.camItems = [...cams, ...userCams()].map((c) => ({
     key: `cam:${c.id}`,
     kind: 'camera',
@@ -200,6 +204,7 @@ export async function startDrive({ resumed = false } = {}) {
   setAllItems();
   ls.set('driving', true);
   S.stillSince = null;
+  S.lastFixAt = Date.now();
   S.gpsLost = false;
   S.over = false;
   S.top = null;
@@ -224,8 +229,19 @@ export async function startDrive({ resumed = false } = {}) {
   setTimeout(checkVolume, 3000);
 }
 
-export async function stopDrive({ auto = false } = {}) {
-  log('drive-stop', { auto });
+const STOP_AFTER_MS = 10 * 60000;
+/** Ajo päättyy itsestään (Pekka 9.12.2026: ei Lopeta ajo -nappia): 10 min paikallaan tai 10 min ilman sijaintia. */
+function checkAutoStop(now = Date.now()) {
+  if (!isDriving()) return;
+  const still = S.stillSince != null && now - S.stillSince > STOP_AFTER_MS;
+  const silent = S.lastFixAt != null && now - S.lastFixAt > STOP_AFTER_MS;
+  if (still || silent) stopDrive({ auto: true, why: still ? 'still' : 'no-fix' });
+}
+
+export async function stopDrive({ auto = false, why = null } = {}) {
+  log('drive-stop', { auto, why });
+  S.stillSince = null;
+  S.lastFixAt = null;
   ls.set('driving', false);
   if (S.watcherId != null) {
     if (native) await BG.removeWatcher({ id: S.watcherId }).catch(() => {});
@@ -233,7 +249,7 @@ export async function stopDrive({ auto = false } = {}) {
   }
   S.watcherId = null;
   await Koe.stop().catch(() => {});
-  if (auto) flash('Ajo päättyi: auto on seissyt 10 minuuttia.');
+  if (auto) flash('Ajo päättyi: auto on seissyt 10 minuuttia. Uusi ajo alkaa, kun avaat sovelluksen tai lähdet ajamaan.');
   render();
 }
 
@@ -319,11 +335,12 @@ function onLocation(loc, err) {
       .finally(() => (S.polling = false));
   }
 
-  // Automaattinen lopetus: seissyt 10 min.
-  if ((r.speed ?? 0) < 1.5) {
-    S.stillSince ??= now;
-    if (now - S.stillSince > 10 * 60000) stopDrive({ auto: true });
-  } else S.stillSince = null;
+  // Automaattinen lopetus: seissyt (tai kävellyt, alle 1,5 m/s) 10 min. Tarkistetaan myös ajastimella (checkAutoStop),
+  // koska paikallaan ollessa sijainteja ei välttämättä tule lainkaan.
+  S.lastFixAt = now;
+  if ((r.speed ?? 0) < 1.5) S.stillSince ??= now;
+  else S.stillSince = null;
+  checkAutoStop(now);
 
   mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
   renderSpeedo(kmh);
@@ -589,75 +606,96 @@ function renderDetails(key) {
 const sw = (id, on, label, sub = '') =>
   `<button class="row" role="switch" aria-checked="${on}" data-sw="${id}"><span class="grow"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="sw-track"><span class="sw-knob"></span></span></button>`;
 
+// Valikko iOS-asetusten tapaan (Pekan hyväksymä ehdotus 9.12.2026): välilehdet kuten Eräkartoissa, ryhmät
+// laatikoina, yksi asetus riviä kohti (nimi vasemmalla, arvo tai kytkin oikealla), valinnat ponnahdusvalikossa.
+const MENU_TABS = [
+  ['warn', 'Varoitukset'],
+  ['sound', 'Ääni'],
+  ['map', 'Kartta'],
+  ['more', 'Muut'],
+];
+const PICKS = {
+  dist: { pref: 'warnDist', opts: [[0, 'Automaattinen'], [250, '250 m'], [500, '500 m'], [750, '750 m'], [1000, '1 km']], short: (v) => (v ? (v >= 1000 ? '1 km' : `${v} m`) : 'Auto') },
+  margin: { pref: 'margin', opts: [[0, 'Tarkka'], [3, '+3 km/h'], [5, '+5 km/h']] },
+  north: { pref: 'northUp', opts: [[false, 'Ajosuunta, 3D'], [true, 'Pohjoinen ylös']] },
+};
+let menuTab = ls.get('menuTab', 'warn');
+const grp = (title, rows, foot = '') => `${title ? `<div class="grp-h">${title}</div>` : ''}<div class="grp">${rows}</div>${foot ? `<p class="grp-foot">${foot}</p>` : ''}`;
+const pickRow = (id, label) => {
+  const pk = PICKS[id];
+  const v = prefs[pk.pref];
+  const txt = pk.short ? pk.short(v) : pk.opts.find(([x]) => x === v)?.[1] ?? '';
+  return `<button class="row pick" data-pick="${id}"><span class="grow"><b>${label}</b></span><span class="val">${txt}</span><span class="chev">›</span></button>`;
+};
+const navRow = (act, label, val = '') => `<button class="row" data-act="${act}"><span class="grow"><b>${label}</b></span>${val !== '' ? `<span class="val">${val}</span>` : ''}<span class="chev">›</span></button>`;
+
+function menuTabHtml(tab) {
+  if (tab === 'warn')
+    return (
+      grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
+      grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
+      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat'))
+    );
+  if (tab === 'sound')
+    return (
+      grp(
+        'Ääni',
+        `<div class="row"><span class="grow"><b>Voimakkuus</b></span><input type="range" id="volRange" min="20" max="100" step="10" value="${Math.round(prefs.voiceVolume * 100)}" aria-label="Varoitusten voimakkuus" /></div>` +
+          `<button class="row" data-act="soundTest"><span class="grow"><b class="accent">Testaa ääni</b></span></button>` +
+          (hapticsSupported ? sw('haptics', prefs.haptics, 'Värinäpalaute') : ''),
+        'Puhelun aikana varoitukset ovat hiljaa.',
+      ) +
+      grp('Ajo', sw('autoStart', prefs.autoStart, 'Käynnisty automaattisesti') + sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä') + sw('gpsWarn', prefs.gpsWarn, 'GPS-katkovaroitus'), 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 minuutin pysähdyksen jälkeen.')
+    );
+  if (tab === 'map')
+    return grp('Kartta', pickRow('north', 'Kartan suunta')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat'));
+  return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja') + navRow('dev', 'Kehittäjä'));
+}
+
 function renderMenu(force) {
-  const driving = isDriving();
   const html = `
-    <div class="btnrow">${driving ? '<button class="btn danger" data-act="stop">Lopeta ajo</button>' : '<button class="btn primary" data-act="start">Aloita ajo</button>'}</div>
-    <h3>Nopeuskamerat</h3>
-    <div class="rows">
-      ${sw('camera', prefs.camera, 'Nopeuskamerat')}
-      ${sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella', 'Kun kameran rajoitus tiedetään; muuten ääni aina')}
-      <div class="row"><span class="grow"><b>Varoitusetäisyys</b><small class="wrap">Auto: noin 22 s ennen (50 km/h 300 m, 100 km/h 600 m)</small></span></div>
-      <div class="seg dist-seg" role="radiogroup">${[0, 250, 500, 750, 1000]
-        .map((m) => `<button role="radio" data-dist="${m}" aria-checked="${prefs.warnDist === m}">${m ? m : 'Auto'}</button>`)
-        .join('')}</div>
-    </div>
-    <h3>Nopeusrajoitus</h3>
-    <div class="rows">
-      ${sw('limitBeep', prefs.limitBeep, 'Äänimerkki ylinopeudesta', 'Tien rajoitus näkyy vasemmalla alhaalla (OpenStreetMap)')}
-      <div class="row"><span class="grow"><b>Piippaa, kun nopeus ylittää</b></span></div>
-      <div class="seg dist-seg" role="radiogroup">${[
-        [0, 'Tarkka'],
-        [3, '+3 km/h'],
-        [5, '+5 km/h'],
-      ]
-        .map(([m, t]) => `<button role="radio" data-margin="${m}" aria-checked="${prefs.margin === m}">${t}</button>`)
-        .join('')}</div>
-    </div>
-    <h3>Ääni</h3>
-    <div class="rows">
-      <div class="row"><span class="grow"><b>Varoitusten voimakkuus</b><small class="wrap">Suhteessa puhelimen äänenvoimakkuuteen. Musiikin voimakkuus ei muutu.</small></span></div>
-      <div class="vol-row"><input type="range" id="volRange" min="20" max="100" step="10" value="${Math.round(prefs.voiceVolume * 100)}" aria-label="Varoitusten voimakkuus" /><output id="volOut">${Math.round(prefs.voiceVolume * 100)} %</output></div>
-      <div class="btnrow"><button class="btn" data-act="soundTest">Testaa ääni</button></div>
-      <p class="hint">Puhelun aikana varoitukset ovat hiljaa. Kartta ja kortti näyttävät ne silti.</p>
-    </div>
-    <h3>Muut varoitukset</h3>
-    <div class="rows">
-      ${sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt', '20 km ja 2 km ennen')}
-      ${sw('jam', prefs.jam, 'Ruuhkat', '10 km ennen, pääteiden mittauspisteistä')}
-      ${sw('roadwork', prefs.roadwork, 'Tietyöt', '2 km ennen, vain liikennettä haittaavat')}
-      ${sw('rest', prefs.rest, 'Levähdysalueet', '10 km ja 1 km ennen')}
-      ${sw('fuel', prefs.fuel, 'Huoltoasemat', '5 km ennen')}
-    </div>
-    <h3>Ajo</h3>
-    <div class="rows">
-      ${sw('autoStart', prefs.autoStart, 'Automaattinen käynnistys', 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 min pysähdyksen jälkeen')}
-      ${sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä', 'Kun sovellus on auki')}
-      ${sw('gpsWarn', prefs.gpsWarn, 'Varoitus GPS-signaalin katoamisesta', 'Esim. tunnelissa: varoitukset ovat silloin tauolla')}
-    </div>
-    <h3>Kartta</h3>
-    <div class="rows">
-      <div class="seg dist-seg" role="radiogroup">${[
-        [false, 'Ajosuunta ylös (3D)'],
-        [true, 'Pohjoinen ylös'],
-      ]
-        .map(([v, t]) => `<button role="radio" data-north="${v}" aria-checked="${prefs.northUp === v}">${t}</button>`)
-        .join('')}</div>
-    </div>
-    <h3>Kartalla ja listassa</h3>
-    <div class="rows">
-      ${sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet')}
-      ${sw('rt-services', prefs.restTypes.services, 'Huoltoalueet')}
-      ${sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat', 'Ei polttoaineen hintoja')}
-    </div>
-    <h3>Lisää</h3>
-    <div class="rows">
-      <button class="row" data-act="usercams"><span class="grow"><b>Omat kamerat (${userCams().length})</b><small>Itse merkityt puuttuvat kamerat</small></span><span class="chev">›</span></button>
-      <button class="row" data-act="about"><span class="grow"><b>Tietoja</b><small>Lähteet ja tietosuoja</small></span><span class="chev">›</span></button>
-      <button class="row" data-act="dev"><span class="grow"><b>Kehittäjä</b><small>Ajoloki, vertailu, testit</small></span><span class="chev">›</span></button>
-    </div>`;
+    <div class="tabs menu-tabs" role="tablist">${MENU_TABS.map(([id, t]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === menuTab}">${t}</button>`).join('')}<span class="tab-ind" aria-hidden="true"></span></div>
+    <div class="menu-pane">${menuTabHtml(menuTab)}</div>`;
   if (sheetMode === 'menu' && !force) $('sheetBody').innerHTML = html;
-  else openSheet('menu', 'Valikko', html);
+  else openSheet('menu', 'Asetukset', html);
+  placeInd(false);
+}
+function placeInd(animate) {
+  requestAnimationFrame(() => window.SuniUI?.placeTabInd(document.querySelector('.menu-tabs .tab-ind'), document.querySelector('.menu-tabs [aria-selected="true"]'), animate));
+}
+
+/** Ponnahdusvalikko rivin alle (varoitusetäisyys, sallittu ylitys, kartan suunta). */
+function openPick(row) {
+  closePick();
+  const id = row.dataset.pick;
+  const pk = PICKS[id];
+  const body = $('sheetBody');
+  const pop = document.createElement('div');
+  pop.className = 'pick-pop';
+  pop.innerHTML = pk.opts.map(([v, t], i) => `<button class="row" data-opt="${i}"><span class="grow"><b>${t}</b></span>${prefs[pk.pref] === v ? '<span class="chk">✓</span>' : ''}</button>`).join('');
+  pop.dataset.pick = id;
+  const rb = row.getBoundingClientRect();
+  const bb = body.getBoundingClientRect();
+  pop.style.top = `${rb.bottom - bb.top + body.scrollTop - 6}px`;
+  body.append(pop);
+  // Ei ruudun alareunan yli: nosta rivin yläpuolelle, jos ei mahdu.
+  if (pop.getBoundingClientRect().bottom > bb.bottom) pop.style.top = `${rb.top - bb.top + body.scrollTop - pop.offsetHeight + 6}px`;
+}
+function closePick() {
+  document.querySelector('.pick-pop')?.remove();
+}
+function choosePick(id, v) {
+  const pk = PICKS[id];
+  if (id === 'north') setNorthUp(v);
+  else {
+    prefs[pk.pref] = v;
+    savePrefs();
+    log('prefs', { [pk.pref]: v });
+  }
+  if (id === 'dist' && isDriving()) Koe.start({ driveId: ls.get('driveId'), mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch(() => {});
+  haptic.selection();
+  closePick();
+  renderMenu();
 }
 
 function renderAbout() {
@@ -691,27 +729,26 @@ async function soundTest() {
 }
 
 function onSheetClick(e) {
-  const marginEl = e.target.closest('[data-margin]');
-  if (marginEl) {
-    prefs.margin = Number(marginEl.dataset.margin);
-    savePrefs();
-    setRadio('data-margin', marginEl);
-    log('prefs', { margin: prefs.margin });
-    return;
+  const optEl = e.target.closest('.pick-pop [data-opt]');
+  if (optEl) {
+    const id = optEl.closest('.pick-pop').dataset.pick;
+    return choosePick(id, PICKS[id].opts[Number(optEl.dataset.opt)][0]);
   }
-  const northEl = e.target.closest('[data-north]');
-  if (northEl) {
-    setNorthUp(northEl.dataset.north === 'true');
-    setRadio('data-north', northEl);
-    return;
+  const pickEl = e.target.closest('[data-pick]');
+  if (pickEl && !pickEl.classList.contains('pick-pop')) {
+    if (document.querySelector('.pick-pop')?.dataset.pick === pickEl.dataset.pick) return closePick();
+    return openPick(pickEl);
   }
-  const distEl = e.target.closest('[data-dist]');
-  if (distEl) {
-    prefs.warnDist = Number(distEl.dataset.dist);
-    savePrefs();
-    for (const b of document.querySelectorAll('[data-dist]')) b.setAttribute('aria-checked', String(b === distEl));
-    log('prefs', { warnDist: prefs.warnDist });
-    if (isDriving()) Koe.start({ driveId: ls.get('driveId'), mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch(() => {});
+  if (document.querySelector('.pick-pop')) return closePick();
+  const tabEl = e.target.closest('[data-tab]');
+  if (tabEl) {
+    if (tabEl.dataset.tab === menuTab) return;
+    menuTab = tabEl.dataset.tab;
+    ls.set('menuTab', menuTab);
+    for (const b of document.querySelectorAll('.menu-tabs [data-tab]')) b.setAttribute('aria-selected', String(b === tabEl));
+    document.querySelector('.menu-pane').innerHTML = menuTabHtml(menuTab);
+    placeInd(true);
+    haptic.selection();
     return;
   }
   const swEl = e.target.closest('[data-sw]');
@@ -725,6 +762,10 @@ function onSheetClick(e) {
     if (id === 'autoStart') Koe.setAutoStart({ enabled: prefs.autoStart }).catch(() => {});
     if (id === 'keepAwake') applyKeepAwake();
     if (id === 'gpsWarn') renderNext();
+    if (id === 'signal') {
+      setCameras(S.cameras);
+      engine?.setCameras([...allCams(), ...testPoints()]);
+    }
     setAllItems();
     return;
   }
@@ -777,6 +818,7 @@ function onboarding() {
 
 // ---------- Käynnistys ----------
 async function boot() {
+  initHaptics();
   $('btnSound').onclick = () => {
     prefs.sound = !prefs.sound;
     savePrefs();
@@ -794,10 +836,11 @@ async function boot() {
   $('sheetBody').addEventListener('input', (e) => {
     if (e.target.id !== 'volRange') return;
     prefs.voiceVolume = Number(e.target.value) / 100;
-    $('volOut').textContent = `${e.target.value} %`;
+    haptic.tick();
   });
   $('sheetBody').addEventListener('change', (e) => {
     if (e.target.id !== 'volRange') return;
+    haptic.end();
     savePrefs();
     Koe.setAudio({ volume: prefs.voiceVolume }).catch(() => {});
     log('prefs', { voiceVolume: prefs.voiceVolume });
@@ -819,10 +862,13 @@ async function boot() {
     if (isActive) {
       checkVolume();
       applyKeepAwake();
+      // Ei Aloita ajo -nappia: sovelluksen avaaminen aloittaa ajon, jos edellinen on päättynyt.
+      if (!isDriving() && ls.get('onboarded')) startDrive();
     }
   }).catch(() => {});
   setInterval(checkVolume, 2 * 60000);
   setInterval(checkGps, 2000);
+  setInterval(() => checkAutoStop(), 30000);
   applyKeepAwake();
   Koe.setAudio({ volume: prefs.voiceVolume }).catch(() => {});
   // Automaattinen käynnistys: natiivi seuraa merkittäviä sijaintimuutoksia ja ilmoittaa, kun auto liikkuu.

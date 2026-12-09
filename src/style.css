@@ -126,3 +126,23 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 #recenter.following .ico-locate { display: none; }
 #recenter.following .ico-compass { display: block; }
 #recenter:not(.following) .ico-locate { color: var(--auto-cyan); }
+
+/* Valikko iOS-asetusten tapaan (9.12.2026): välilehdet, ryhmät laatikoina, arvo oikealla, ponnahdusvalinnat */
+.sheet-body { position: relative; }
+.menu-tabs { margin: 2px 0 6px; }
+.grp-h { margin: 18px 12px 6px; font: 500 13px/1 var(--font-sans); color: var(--ink-muted); }
+.grp { background: rgba(255, 255, 255, 0.06); border-radius: 14px; overflow: hidden; }
+.grp .row { min-height: 50px; padding: 4px 14px; border-bottom: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; color: var(--ink); text-align: left; font: inherit; }
+.grp .row:last-child { border-bottom: 0; }
+.grp .row .grow b { font-weight: 500; font-size: 16px; }
+.grp .row .val { color: var(--ink-muted); font-size: 16px; white-space: nowrap; }
+.grp .row .chev { margin-left: -4px; }
+.grp .row input[type=range] { width: 52%; accent-color: var(--accent); }
+.grp-foot { margin: 6px 12px 0; color: var(--ink-muted); font-size: 13px; line-height: 1.35; }
+b.accent { color: var(--accent); }
+.pick-pop { position: absolute; z-index: 3; right: 24px; min-width: 190px; background: #262d2a; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+.pick-pop .row { width: 100%; min-height: 44px; padding: 0 14px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; font: inherit; display: flex; align-items: center; }
+.pick-pop .row:last-child { border-bottom: 0; }
+.pick-pop .row b { font-weight: 500; }
+.pick-pop .chk { color: var(--accent); font-weight: 700; }
