@@ -32,7 +32,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .kicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
   border: 3px solid var(--k); background: var(--night); color: var(--k); font: 700 18px/1 -apple-system, system-ui, sans-serif; }
 
-.flash { position: fixed; z-index: 8; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
+.flash { position: fixed; z-index: 11; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
   margin: 0; padding: 12px 16px; border-radius: 16px; background: var(--surface-raised); border: 1px solid var(--line); font-size: 15px; }
 
 .credit { position: fixed; z-index: 4; left: 10px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 14px);

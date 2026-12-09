@@ -11,7 +11,7 @@ import './style.css';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { KeepAwake } from '@capacitor-community/keep-awake';
-import { createEngine, phrase, MIN_SPEED } from './engine-pure.js';
+import { createEngine, phrase, MIN_SPEED, distance } from './engine-pure.js';
 import { createAlerts, trackHeading, pushTrack, aheadOf, showDist, KINDS, LIST_M } from './alerts-pure.js';
 import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
@@ -148,19 +148,24 @@ function setAllItems() {
 // Kameran rajoitus nyt: talvella talvirajoitus, jos OSM:ssä on sellainen (maxspeed:conditional "80 @ winter").
 const camLimit = (c) => (c.winter != null && isWinter(new Date()) ? c.winter : c.limit ?? null);
 
+// Omat kamerat: käyttäjän merkitsemät puuttuvat kamerat (Edessä > Merkitse kamera tähän), vain tässä puhelimessa.
+export const userCams = () => ls.get('userCams', []);
+const allCams = () => [...S.cameras, ...userCams()];
+
 function setCameras(cams) {
   S.cameras = cams;
-  S.camItems = cams.map((c) => ({
+  S.camItems = [...cams, ...userCams()].map((c) => ({
     key: `cam:${c.id}`,
     kind: 'camera',
     pts: [[c.lat, c.lon]],
     bearing: c.dir ?? null,
     limit: camLimit(c),
-    title: 'Nopeuskamera',
+    title: c.user ? 'Oma kamera' : 'Nopeuskamera',
+    user: !!c.user,
     text: camLimit(c) ? `Rajoitus ${camLimit(c)} km/h${c.winter != null ? ` (kesällä ${c.limit}, talvella ${c.winter})` : ''}` : '',
-    source: 'OpenStreetMap',
+    source: c.user ? 'Oma merkintä' : 'OpenStreetMap',
   }));
-  engine.setCameras([...cams, ...testPoints()]);
+  engine.setCameras([...cams, ...userCams(), ...testPoints()]);
 }
 
 async function initData() {
@@ -189,7 +194,7 @@ export async function startDrive({ resumed = false } = {}) {
   // Sama kohde ei toistu, vaikka selainosa käynnistyisi uudelleen saman ajon aikana.
   const ds = ls.get('driveState');
   const same = resumed && ds?.id === driveId;
-  engine = createEngine([...S.cameras, ...testPoints()], { warned: same ? ds.cams : [], fixedDistance });
+  engine = createEngine([...allCams(), ...testPoints()], { warned: same ? ds.cams : [], fixedDistance });
   alerts = createAlerts({ state: same ? ds.alerts : {} });
   setAllItems();
   ls.set('driving', true);
@@ -504,11 +509,47 @@ function renderAhead(force) {
         )
         .join('')}</div><p class="hint">Kohteet samassa suunnassa ${LIST_M / 1000} km:n matkalla. Napauta riviä, kun auto on pysähtynyt.</p>`
     : `<p class="empty">${isDriving() ? (S.lastLoc ? 'Ei kohteita edessä 30 km:n matkalla.' : 'Odotetaan sijaintia…') : 'Ajo ei ole käynnissä.'}</p>`;
-  if (sheetMode === 'ahead' && !force) {
-    $('sheetBody').innerHTML = html;
+  if (sheetMode === 'ahead' && !force && $('aheadList')) {
+    $('aheadList').innerHTML = html;
     return;
   }
-  openSheet('ahead', 'Edessä', html);
+  // Painike pysyy paikallaan, vaikka lista päivittyy ajaessa (matkustaja voi painaa sen kameran kohdalla).
+  const mark = isDriving() ? '<div class="btnrow"><button class="btn primary" data-act="markCam">📷 Merkitse puuttuva kamera tähän</button></div>' : '';
+  openSheet('ahead', 'Edessä', `${mark}<div id="aheadList">${html}</div>`);
+}
+
+// ---------- Omat kamerat ----------
+function markCam() {
+  const l = S.lastLoc;
+  if (!l || Date.now() - l.recv > 15000) return flash('Sijainti puuttuu, kameraa ei voitu merkitä.');
+  const lat = l.latitude;
+  const lon = l.longitude;
+  const near = allCams().find((c) => Math.abs(c.lat - lat) < 0.001 && Math.abs(c.lon - lon) < 0.002 && distance(lat, lon, c.lat, c.lon) < 60);
+  if (near) return flash(near.user ? 'Olet jo merkinnyt kameran tähän.' : 'Tässä on jo kamera tiedoissa.');
+  // Suuntaa ei tallenneta: kamera varoittaa molempiin suuntiin, koska ei tiedetä, kumpaan suuntaan se valvoo.
+  const cam = { id: `oma/${Date.now()}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), dir: null, limit: S.roadLimit ?? null, winter: null, user: true, at: Date.now() };
+  ls.set('userCams', [...userCams(), cam]);
+  log('user-cam', { add: cam.id, lat: cam.lat, lon: cam.lon, limit: cam.limit, kmh: Math.round((l.speedEst ?? 0) * 3.6), hd: l.heading == null ? null : Math.round(l.heading) });
+  setCameras(S.cameras);
+  setAllItems();
+  flash('Kamera merkitty. Siitä varoitetaan ensi kerralla, ja sen voi poistaa valikosta (Omat kamerat).', 6000);
+}
+
+function renderUserCams() {
+  const list = userCams();
+  const fmt = (t) => new Date(t).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  openSheet(
+    'usercams',
+    'Omat kamerat',
+    list.length
+      ? `<div class="rows">${list
+          .map(
+            (c) => `<div class="row">${iconHtml('camera')}<div class="grow"><b>Merkitty ${esc(fmt(c.at))}</b><small>${esc([c.limit ? `Rajoitus ${c.limit}` : '', `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`].filter(Boolean).join(' · '))}</small></div><button class="btn" data-delcam="${esc(c.id)}">Poista</button></div>`,
+          )
+          .join('')}</div><p class="hint">Omat kamerat ovat vain tässä puhelimessa. Ne varoittavat kumpaankin suuntaan.</p>`
+      : '<p class="empty">Ei omia kameroita. Merkitse puuttuva kamera ajon aikana Edessä-listan painikkeella.</p>',
+    { back: true },
+  );
 }
 
 function renderDetails(key) {
@@ -597,6 +638,7 @@ function renderMenu(force) {
     </div>
     <h3>Lisää</h3>
     <div class="rows">
+      <button class="row" data-act="usercams"><span class="grow"><b>Omat kamerat (${userCams().length})</b><small>Itse merkityt puuttuvat kamerat</small></span><span class="chev">›</span></button>
       <button class="row" data-act="about"><span class="grow"><b>Tietoja</b><small>Lähteet ja tietosuoja</small></span><span class="chev">›</span></button>
       <button class="row" data-act="dev"><span class="grow"><b>Kehittäjä</b><small>Ajoloki, vertailu, testit</small></span><span class="chev">›</span></button>
     </div>`;
@@ -680,6 +722,17 @@ function onSheetClick(e) {
   else if (act === 'start') startDrive().then(() => closeSheet());
   else if (act === 'about') renderAbout();
   else if (act === 'soundTest') soundTest();
+  else if (act === 'markCam') markCam();
+  else if (act === 'usercams') renderUserCams();
+  const delEl = e.target.closest('[data-delcam]');
+  if (delEl) {
+    ls.set('userCams', userCams().filter((c) => c.id !== delEl.dataset.delcam));
+    log('user-cam', { del: delEl.dataset.delcam });
+    setCameras(S.cameras);
+    setAllItems();
+    renderUserCams();
+    return;
+  }
   else if (act === 'dev') {
     openSheet('dev', 'Kehittäjä', '<div class="dev" id="devBody"></div>', { back: true });
     renderDev($('devBody'));
@@ -806,7 +859,7 @@ export const devApi = {
   },
   setTestPoints(list) {
     ls.set('testPoints', list);
-    engine.setCameras([...S.cameras, ...list]);
+    engine.setCameras([...allCams(), ...list]);
     Koe.start({ driveId: ls.get('driveId'), mode: S.mode, testPoints: list }).catch(() => {});
   },
   speakTest(text) {
