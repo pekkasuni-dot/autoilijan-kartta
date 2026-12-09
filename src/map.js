@@ -136,9 +136,70 @@ export function lighten(obj, dl) {
   }
   return out;
 }
-const light = Number(localStorage.getItem('mapLight') ?? MAP_LIGHT);
-const THEME = lighten(LOGO, light);
-export const FLAVOR = { ...base0, ...Object.fromEntries(Object.entries(THEME).filter(([k]) => k in base0)) };
+// Luonnonvärit (Pekka 9.12.2026: "metsät vihreitä", ympäristö helpompi hahmottaa). Tiet vaaleina, jotta ne erottuvat
+// ja keltaiset kameramerkit eivät sekoitu teihin.
+const NATURE_NIGHT = {
+  background: '#151A17',
+  earth: '#1C211D',
+  water: '#23557F',
+  wood_a: '#27482E',
+  wood_b: '#27482E',
+  park_a: '#2A4D31',
+  park_b: '#2A4D31',
+  scrub_a: '#232F24',
+  scrub_b: '#232F24',
+  beach: '#2E2C24',
+  sand: '#2E2C24',
+  buildings: '#2A2E2C',
+  highway: '#D9DEE4',
+  highway_casing_early: '#101311',
+  highway_casing_late: '#101311',
+  major: '#9AA3AC',
+  major_casing_early: '#101311',
+  major_casing_late: '#101311',
+  link: '#9AA3AC',
+  minor_a: '#4E5650',
+  minor_b: '#454C47',
+  minor_casing: '#101311',
+  minor_service: '#3A403C',
+  other: '#3A403C',
+  landcover: { grassland: '#202B21', barren: '#23241F', urban_area: '#202321', farmland: '#212A20', glacier: '#2B2F2D', scrub: '#212A21', forest: '#27482E' },
+};
+const NATURE_DAY = {
+  background: '#E4E2DA',
+  earth: '#EDEAE2',
+  water: '#8EC3EE',
+  wood_a: '#BFDBAF',
+  wood_b: '#BFDBAF',
+  park_a: '#C9E4BA',
+  park_b: '#C9E4BA',
+  scrub_a: '#D3E3C2',
+  scrub_b: '#D3E3C2',
+  highway: '#FFFFFF',
+  highway_casing_early: '#8E8A80',
+  highway_casing_late: '#8E8A80',
+  major: '#FFFFFF',
+  major_casing_early: '#ABA69B',
+  major_casing_late: '#ABA69B',
+  minor_a: '#FFFFFF',
+  minor_b: '#FFFFFF',
+  minor_casing: '#C9C4B8',
+  landcover: { grassland: '#D6E8C8', barren: '#EFEADB', urban_area: '#E3E1DC', farmland: '#E2EDD2', glacier: '#FFFFFF', scrub: '#D3E3C2', forest: '#BFDBAF' },
+};
+export const MAP_THEME = 'sininen';
+const THEMES = {
+  sininen: () => ({ ...base0, ...pick(lighten(LOGO, Number(localStorage.getItem('mapLight') ?? MAP_LIGHT)), base0) }),
+  'luonto-yo': () => ({ ...base0, ...NATURE_NIGHT, landcover: { ...base0.landcover, ...NATURE_NIGHT.landcover } }),
+  'luonto-paiva': () => {
+    const b = namedFlavor('light');
+    return { ...b, ...NATURE_DAY, landcover: { ...b.landcover, ...NATURE_DAY.landcover } };
+  },
+};
+function pick(obj, base) {
+  return Object.fromEntries(Object.entries(obj).filter(([k]) => k in base));
+}
+export const THEME_NAME = THEMES[localStorage.getItem('mapTheme')] ? localStorage.getItem('mapTheme') : MAP_THEME;
+export const FLAVOR = THEMES[THEME_NAME]();
 if (import.meta.env.DEV) window.__flavor = FLAVOR;
 
 function style(url) {
