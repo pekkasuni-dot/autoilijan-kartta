@@ -10,6 +10,8 @@
     <div id="map"></div>
 
     <!-- Seuraava varoitus (ylhäällä). Ei painettavaa ajon aikana. -->
+    <!-- Valikko oikeassa yläkulmassa kuten revontuli- ja eräkarttasovelluksissa (Pekka 9.12.). -->
+    <button id="btnMenu" class="gbtn menu-btn" aria-label="Valikko"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
     <div id="next" class="next" aria-live="polite">
       <span id="nextIcon"></span>
       <div class="next-txt"><b id="nextTitle">Ei varoituksia edessä</b><small id="nextSub"></small></div>
@@ -30,7 +32,6 @@
     <nav class="bar">
       <button id="btnSound" class="big" aria-pressed="true"><span id="soundIco">🔊</span> <span id="soundTxt">Äänet</span></button>
       <button id="btnMark" class="big">📷 Merkitse kamera</button>
-      <button id="btnMenu" class="big menu" aria-label="Valikko">☰</button>
     </nav>
 
     <!-- Alaikkuna (suni-ui .sheet): Edessä-lista, valikko, kohteen tiedot, kehittäjä. -->
