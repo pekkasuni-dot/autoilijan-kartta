@@ -186,9 +186,29 @@ export function parseMessages(fc, now = Date.now(), skipped = {}) {
       start,
       end,
       source: 'Fintraffic',
+      // Lokia varten (koeajo 9.12.2026: tyhjät tietyöt): tiedotteen ja vaiheiden voimassaolo, työajat, haitat.
+      info: kind === 'roadwork' ? roadworkInfo(p, a) : undefined,
     });
   }
   return out;
+}
+
+function roadworkInfo(p, a) {
+  const iso = (t) => (time(t) != null ? new Date(time(t)).toISOString().slice(0, 16) : null);
+  return {
+    id: p.situationId || null,
+    ver: p.version ?? null,
+    rel: p.releaseTime || null,
+    from: iso(a.timeAndDuration?.startTime),
+    to: iso(a.timeAndDuration?.endTime),
+    phases: (a.roadWorkPhases || []).slice(0, 6).map((ph) => ({
+      from: iso(ph?.timeAndDuration?.startTime),
+      to: iso(ph?.timeAndDuration?.endTime),
+      sev: ph?.severity ?? null,
+      hours: (ph?.workingHours || []).length,
+      restr: (ph?.restrictions || []).map((r) => r?.type).filter(Boolean).slice(0, 4),
+    })),
+  };
 }
 
 // ---------- LAM-mittaukset ja ruuhka ----------

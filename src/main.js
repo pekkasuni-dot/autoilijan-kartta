@@ -275,7 +275,7 @@ function onLocation(loc, err) {
   const farHeading = trackHeading(track);
   const res = alerts.update({ lat, lon, speed: r.speed, heading: r.heading, farHeading, now, enabled: enabledKind, shown: shownKind });
   for (const w of res.warnings) {
-    log('alert', { key: w.item.key, kind: w.item.kind, stage: w.stage, d: Math.round(w.d), text: w.text, dir: w.item.dirInfo ?? null });
+    log('alert', { key: w.item.key, kind: w.item.kind, stage: w.stage, d: Math.round(w.d), text: w.text, dir: w.item.dirInfo ?? null, title: w.item.title, info: w.item.info ?? null });
     if (S.mode === 'js') announce(w.text, w.item, w.d, w.item.key);
   }
   if (res.warnings.length || r.warnings.length) saveDriveState();
@@ -522,6 +522,7 @@ function renderDetails(key) {
     `<div class="row">${iconHtml(it.kind)}<div class="grow"><b>${esc(it.title)}</b><small>${esc([it.road ? `Tie ${it.road}` : '', d != null ? `${showDist(d)} edessä` : ''].filter(Boolean).join(' · '))}</small></div></div>
      ${it.text ? `<p class="text">${esc(it.text)}</p>` : ''}
      ${when ? `<p class="hint">Voimassa: ${esc(when)}</p>` : ''}
+     ${(it.info?.phases || []).map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(fmt(ph.from && Date.parse(ph.from + 'Z')))}${ph.to ? ` – ${esc(fmt(Date.parse(ph.to + 'Z')))}` : ''}${ph.restr.length ? ` · ${esc(ph.restr.join(', ').toLowerCase().replace(/_/g, ' '))}` : ''}</p>`).join('')}
      <p class="hint">${esc(src)}</p>`,
     { back: !!sheetMode },
   );
