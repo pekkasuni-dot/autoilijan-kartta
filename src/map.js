@@ -160,6 +160,8 @@ export function createMap(container, { onPick, onUserMove, northUp: north = fals
         'icon-image': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']], ['concat', 'cam-', ['to-string', ['get', 'limit']]], ['concat', 'k-', ['get', 'kind']]],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 12, 0.85, 15, 1],
         'icon-allow-overlap': true,
+        // Pisaran kärki kameran kohtaan.
+        'icon-anchor': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']], 'bottom', 'center'],
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
