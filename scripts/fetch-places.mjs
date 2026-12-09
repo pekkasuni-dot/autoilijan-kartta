@@ -13,9 +13,9 @@ const QUERY = `[out:json][timeout:240];
 area["ISO3166-1"="FI"][admin_level=2]->.fi;
 (
   node["highway"="speed_camera"](area.fi);
-  node["enforcement"="maxspeed"](area.fi);
+  node["enforcement"~"maxspeed|traffic_signals"](area.fi);
 )->.c;
-relation["enforcement"="maxspeed"](area.fi)->.r;
+relation["enforcement"~"maxspeed|traffic_signals"](area.fi)->.r;
 node(r.r)->.rn;
 (.c; .rn;)->.cams;
 way(around.cams:35)["highway"]["maxspeed"]->.w;
@@ -151,6 +151,8 @@ export function build(osm, now = new Date()) {
     if (seen.has(key)) return;
     seen.add(key);
     const p = { laji: 'nopeuskamera', osm: oid };
+    // Liikennevalokamera (OSM enforcement=traffic_signals), Pekka 9.12.2026: oma merkki.
+    if (/traffic_signals/.test(relTags?.enforcement || tags?.enforcement || '')) p.valvonta = 'liikennevalo';
     const d = dirOf(tags);
     if (d != null) p.suunta = d;
     if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
@@ -165,7 +167,7 @@ export function build(osm, now = new Date()) {
   };
   for (const e of els) if (e.type === 'node' && e.tags?.highway === 'speed_camera') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
   for (const e of els) {
-    if (e.type !== 'relation' || e.tags?.enforcement !== 'maxspeed') continue;
+    if (e.type !== 'relation' || !/maxspeed|traffic_signals/.test(e.tags?.enforcement || '')) continue;
     const ms = e.members || [];
     const m = ms.find((x) => x.type === 'node' && x.role === 'device') || ms.find((x) => x.type === 'node' && x.role === 'from');
     const n = m && nodes.get(m.ref);
@@ -178,7 +180,7 @@ export function build(osm, now = new Date()) {
     const ajo = a && b && dist(a.lat, a.lon, b.lat, b.lon) > 10 ? brg(a.lat, a.lon, b.lat, b.lon) : null;
     addCam(`relation/${e.id}`, n.lat, n.lon, n.tags, e.tags, ajo);
   }
-  for (const e of els) if (e.type === 'node' && e.tags?.enforcement === 'maxspeed') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
+  for (const e of els) if (e.type === 'node' && /maxspeed|traffic_signals/.test(e.tags?.enforcement || '')) addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
 
   const svc = [];
   for (const e of els) {

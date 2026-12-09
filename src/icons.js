@@ -38,12 +38,20 @@ export function iconHtml(kind) {
   return `<span class="kicon" style="--k:${st.color}">${st.glyph}</span>`;
 }
 
+/** Kameratyyppien pisaravärit (Pekka 9.12.2026: liikennevalokameroille ja itse ilmoitetuille omat merkit). */
+export const CAM_TYPES = {
+  speed: { color: '#FEB70C', label: 'Nopeuskamera' },
+  signal: { color: '#14B39A', label: 'Liikennevalokamera' },
+  user: { color: '#E8304A', label: 'Ilmoitettu kamera' },
+};
+
 /**
- * Kameramerkki nopeusrajoituksella (Pekan valinta 9.12.2026): keltainen pisara, jonka kärki osoittaa kameran
- * paikkaan, ja pyöreässä osassa liikennemerkki (valkoinen ympyrä, punainen reuna, musta rajoitus). Ei kamerasymbolia.
- * Kuvan ankkuri on alareuna (kärki). Rajoitukseton kamera käyttää tavallista kameramerkkiä.
+ * Kameramerkki (Pekan valinta 9.12.2026): pisara, jonka kärki osoittaa kameran paikkaan.
+ * Nopeuskamera: keltainen pisara ja sisällä liikennemerkki (valkoinen ympyrä, punainen reuna, musta rajoitus).
+ * Liikennevalokamera: vihreänsininen pisara ja liikennevalo. Ilmoitettu (itse merkitty): punainen pisara ja
+ * liikennemerkki tai, jos rajoitusta ei tiedetä, kamera. Kuvan ankkuri on alareuna (kärki).
  */
-export function drawCameraSign(limit, px = 46) {
+export function drawCameraSign(limit, px = 46, type = 'speed') {
   const ratio = 2;
   const w = px * ratio;
   const h = Math.round(px * 1.3) * ratio;
@@ -64,18 +72,63 @@ export function drawCameraSign(limit, px = 46) {
   g.moveTo(cx, tipY);
   g.arc(cx, cy, R, Math.PI / 2 + a, Math.PI / 2 - a, false);
   g.closePath();
-  g.fillStyle = KIND_STYLE.camera.color;
+  g.fillStyle = (CAM_TYPES[type] || CAM_TYPES.speed).color;
   g.fill();
   g.shadowColor = 'transparent';
   g.lineWidth = ratio;
   g.strokeStyle = 'rgba(1,18,48,0.6)';
   g.stroke();
-  // Liikennemerkki
   const r = R * 0.84;
+  const rr = (x, y, ww, hh, rad) => {
+    g.beginPath();
+    g.roundRect(x, y, ww, hh, rad);
+  };
+  if (type === 'signal') {
+    // Liikennevalo: tumma kotelo ja kolme valoa.
+    const bw = r * 0.78;
+    const bh = r * 1.6;
+    rr(cx - bw / 2, cy - bh / 2, bw, bh, bw * 0.32);
+    g.fillStyle = '#0B1630';
+    g.fill();
+    const lr = bw * 0.3;
+    ['#FF3B3B', '#FFC400', '#2BD66B'].forEach((col, i) => {
+      g.beginPath();
+      g.arc(cx, cy - bh / 2 + bh * (0.2 + i * 0.3), lr, 0, Math.PI * 2);
+      g.fillStyle = col;
+      g.fill();
+    });
+    return { data: g.getImageData(0, 0, w, h), ratio };
+  }
+  if (type === 'user' && !limit) {
+    // Kamera: valkoinen runko ja tumma linssi.
+    const bw = r * 1.4;
+    const bh = r * 0.95;
+    rr(cx - bw / 2, cy - bh / 2 + r * 0.08, bw, bh, r * 0.18);
+    g.fillStyle = '#FFFFFF';
+    g.fill();
+    rr(cx - bw * 0.2, cy - bh / 2 - r * 0.12, bw * 0.4, r * 0.25, r * 0.06);
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy + r * 0.08, r * 0.32, 0, Math.PI * 2);
+    g.fillStyle = '#0B1630';
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy + r * 0.08, r * 0.15, 0, Math.PI * 2);
+    g.fillStyle = '#FFFFFF';
+    g.fill();
+    return { data: g.getImageData(0, 0, w, h), ratio };
+  }
+  // Liikennemerkki
   g.beginPath();
   g.arc(cx, cy, r, 0, Math.PI * 2);
   g.fillStyle = '#E3001B';
   g.fill();
+  if (type === 'user') {
+    // Punaisella pisaralla merkin punainen reuna erotetaan valkoisella renkaalla.
+    g.lineWidth = 1.5 * ratio;
+    g.strokeStyle = '#FFFFFF';
+    g.stroke();
+  }
   g.beginPath();
   g.arc(cx, cy, r * 0.74, 0, Math.PI * 2);
   g.fillStyle = '#FFFFFF';

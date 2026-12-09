@@ -95,7 +95,7 @@ test('kiinteä data sopimuksesta', () => {
     ],
   };
   const r = parsePlaces(fc);
-  assert.deepEqual(r.cameras, [{ id: 'node/1', lat: 60.2, lon: 24.9, dir: null, limit: null, winter: null }]);
+  assert.deepEqual(r.cameras, [{ id: 'node/1', lat: 60.2, lon: 24.9, dir: null, limit: null, winter: null, type: 'speed' }]);
   assert.deepEqual(r.places.map((p) => [p.kind, p.title, p.text]), [['rest', 'Hirvikangas', 'Palvelut: WC, ruokailu'], ['services', 'Huoltoalue', '']]);
   assert.equal(isValidPlaces(fc), false); // liian vähän kohteita
 });

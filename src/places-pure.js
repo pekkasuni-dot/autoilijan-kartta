@@ -24,7 +24,7 @@ export function parsePlaces(fc) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     if (p.laji === 'nopeuskamera') {
       // dir = valvottu kulkusuunta (vain relaatiosta, luotettava), limit = nopeusrajoitus km/h.
-      cameras.push({ id: p.osm || `k${f.id}`, lat, lon, dir: Number.isInteger(p.ajosuunta) ? p.ajosuunta : null, limit: Number.isInteger(p.rajoitus) ? p.rajoitus : null, winter: Number.isInteger(p.talvirajoitus) ? p.talvirajoitus : null });
+      cameras.push({ id: p.osm || `k${f.id}`, lat, lon, dir: Number.isInteger(p.ajosuunta) ? p.ajosuunta : null, limit: Number.isInteger(p.rajoitus) ? p.rajoitus : null, winter: Number.isInteger(p.talvirajoitus) ? p.talvirajoitus : null, type: p.valvonta === 'liikennevalo' ? 'signal' : 'speed' });
     } else if (p.laji === 'huoltoasema') {
       const info = [p.ketju && p.ketju !== p.nimi ? p.ketju : '', p.aukiolo ? `Auki: ${p.aukiolo}` : ''].filter(Boolean);
       places.push({

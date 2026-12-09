@@ -194,19 +194,27 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       filter: ['==', ['geometry-type'], 'Point'],
       layout: {
         // Kamera, jonka rajoitus tiedetään: liikennemerkki + kamerasymboli (kuvat piirretään tarvittaessa).
-        'icon-image': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']], ['concat', 'cam-', ['to-string', ['get', 'limit']]], ['concat', 'k-', ['get', 'kind']]],
+        // Kamerat pisaroina: nopeuskamera cam-80, liikennevalokamera cam-signal-0, ilmoitettu cam-user-60 / cam-user-0.
+        'icon-image': [
+          'case',
+          ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'ctype']],
+          ['concat', 'cam-', ['get', 'ctype'], '-', ['to-string', ['coalesce', ['get', 'limit'], 0]]],
+          ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']],
+          ['concat', 'cam-', ['to-string', ['get', 'limit']]],
+          ['concat', 'k-', ['get', 'kind']],
+        ],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 12, 0.85, 15, 1],
         'icon-allow-overlap': true,
         // Pisaran kärki kameran kohtaan.
-        'icon-anchor': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']], 'bottom', 'center'],
+        'icon-anchor': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['any', ['has', 'limit'], ['has', 'ctype']]], 'bottom', 'center'],
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
     });
     map.on('styleimagemissing', (e) => {
-      const m = /^cam-(\d+)$/.exec(e.id);
+      const m = /^cam-(?:(signal|user)-)?(\d+)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
-      const img = drawCameraSign(Number(m[1]));
+      const img = drawCameraSign(Number(m[2]), 46, m[1] || 'speed');
       map.addImage(e.id, img.data, { pixelRatio: img.ratio });
     });
     map.on('click', 'item-icons', (e) => onPick?.(e.features[0]?.properties?.key));
@@ -299,6 +307,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           const props = { key: it.key, kind: it.kind, color: st.color, prio: st.prio };
           if (it.bearing != null) props.dir = it.bearing;
           if (it.kind === 'camera' && it.limit != null) props.limit = it.limit;
+          if (it.kind === 'camera' && it.camType && it.camType !== 'speed') props.ctype = it.camType;
           const mid = it.pts[Math.floor(it.pts.length / 2)];
           features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [mid[1], mid[0]] }, properties: props });
           if (it.pts.length > 1) {

@@ -160,7 +160,8 @@ function setCameras(cams) {
     pts: [[c.lat, c.lon]],
     bearing: c.dir ?? null,
     limit: camLimit(c),
-    title: c.user ? 'Oma kamera' : 'Nopeuskamera',
+    camType: c.user ? 'user' : c.type === 'signal' ? 'signal' : 'speed',
+    title: c.user ? 'Ilmoitettu kamera (oma merkintä)' : c.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera',
     user: !!c.user,
     text: camLimit(c) ? `Rajoitus ${camLimit(c)} km/h${c.winter != null ? ` (kesällä ${c.limit}, talvella ${c.winter})` : ''}` : '',
     source: c.user ? 'Oma merkintä' : 'OpenStreetMap',
@@ -275,7 +276,7 @@ function onLocation(loc, err) {
     const lim = lims.length ? Math.min(...lims) : null;
     const quiet = prefs.onlySpeeding && !w.cam.test && lim != null && kmh <= lim;
     log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: camLimit(w.cam), road: S.roadLimit });
-    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : 'Nopeuskamera', limit: w.cam.test ? null : camLimit(w.cam) }, w.d, w.cam.id, { quiet });
+    if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : w.cam.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera', limit: w.cam.test ? null : camLimit(w.cam) }, w.d, w.cam.id, { quiet });
   }
 
   // Muut kohteet

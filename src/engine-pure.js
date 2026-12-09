@@ -50,7 +50,7 @@ export function sayDistance(m) {
 }
 
 export function phrase(cam, d) {
-  const what = cam.test ? 'Testipiste' : 'Nopeuskamera';
+  const what = cam.test ? 'Testipiste' : cam.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera';
   return `${what} ${sayDistance(d)} päässä.`;
 }
 
