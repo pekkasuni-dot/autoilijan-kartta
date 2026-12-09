@@ -103,7 +103,42 @@ const LOGO = {
   },
 };
 const base0 = namedFlavor('dark');
-export const FLAVOR = { ...base0, ...Object.fromEntries(Object.entries(LOGO).filter(([k]) => k in base0)) };
+// Kartan kirkkaus: kaikkia pohjakartan värejä vaalennetaan HSL-vaaleudella (0 = alkuperäinen tumma logoteema).
+// Tekstit pysyvät ennallaan, koska ne ovat jo vaaleita. Pekka 9.12.2026: "kartta on aika tumma".
+export const MAP_LIGHT = 0;
+const LABEL_RE = /_label$/;
+function shade(hex, dl) {
+  const n = parseInt(hex.slice(1), 16);
+  let [r, g, b] = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  let h = 0, sat = 0;
+  const l0 = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn;
+    sat = l0 > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h /= 6;
+  }
+  const l = Math.min(0.92, l0 + dl);
+  const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
+  const f = (t) => {
+    t = (t + 1) % 1;
+    return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+  };
+  return '#' + [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+}
+export function lighten(obj, dl) {
+  if (!dl) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v && typeof v === 'object') out[k] = lighten(v, dl);
+    else out[k] = typeof v === 'string' && v[0] === '#' && !LABEL_RE.test(k) ? shade(v, dl) : v;
+  }
+  return out;
+}
+const light = Number(localStorage.getItem('mapLight') ?? MAP_LIGHT);
+const THEME = lighten(LOGO, light);
+export const FLAVOR = { ...base0, ...Object.fromEntries(Object.entries(THEME).filter(([k]) => k in base0)) };
 if (import.meta.env.DEV) window.__flavor = FLAVOR;
 
 function style(url) {
