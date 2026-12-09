@@ -514,14 +514,14 @@ function renderAhead(force) {
     return;
   }
   // Painike pysyy paikallaan, vaikka lista päivittyy ajaessa (matkustaja voi painaa sen kameran kohdalla).
-  const mark = isDriving() ? '<div class="btnrow"><button class="btn primary" data-act="markCam">📷 Merkitse puuttuva kamera tähän</button></div>' : '';
+  const mark = '';
   openSheet('ahead', 'Edessä', `${mark}<div id="aheadList">${html}</div>`);
 }
 
 // ---------- Omat kamerat ----------
 function markCam() {
   const l = S.lastLoc;
-  if (!l || Date.now() - l.recv > 15000) return flash('Sijainti puuttuu, kameraa ei voitu merkitä.');
+  if (!isDriving() || !l || Date.now() - l.recv > 15000) return flash('Sijainti puuttuu, kameraa ei voitu merkitä.');
   const lat = l.latitude;
   const lon = l.longitude;
   const near = allCams().find((c) => Math.abs(c.lat - lat) < 0.001 && Math.abs(c.lon - lon) < 0.002 && distance(lat, lon, c.lat, c.lon) < 60);
@@ -532,7 +532,20 @@ function markCam() {
   log('user-cam', { add: cam.id, lat: cam.lat, lon: cam.lon, limit: cam.limit, kmh: Math.round((l.speedEst ?? 0) * 3.6), hd: l.heading == null ? null : Math.round(l.heading) });
   setCameras(S.cameras);
   setAllItems();
-  flash('Kamera merkitty. Siitä varoitetaan ensi kerralla, ja sen voi poistaa valikosta (Omat kamerat).', 6000);
+  // Vahinkopainalluksen varalta: Kumoa-painike 8 sekunnin ajan.
+  flash('Kamera merkitty. Siitä varoitetaan ensi kerralla.', 8000);
+  const u = document.createElement('button');
+  u.className = 'btn';
+  u.textContent = 'Kumoa';
+  u.style.marginLeft = '10px';
+  u.onclick = () => {
+    ls.set('userCams', userCams().filter((c) => c.id !== cam.id));
+    log('user-cam', { undo: cam.id });
+    setCameras(S.cameras);
+    setAllItems();
+    flash('Merkintä kumottu.', 3000);
+  };
+  $('flash').appendChild(u);
 }
 
 function renderUserCams() {
@@ -547,7 +560,7 @@ function renderUserCams() {
             (c) => `<div class="row">${iconHtml('camera')}<div class="grow"><b>Merkitty ${esc(fmt(c.at))}</b><small>${esc([c.limit ? `Rajoitus ${c.limit}` : '', `${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`].filter(Boolean).join(' · '))}</small></div><button class="btn" data-delcam="${esc(c.id)}">Poista</button></div>`,
           )
           .join('')}</div><p class="hint">Omat kamerat ovat vain tässä puhelimessa. Ne varoittavat kumpaankin suuntaan.</p>`
-      : '<p class="empty">Ei omia kameroita. Merkitse puuttuva kamera ajon aikana Edessä-listan painikkeella.</p>',
+      : '<p class="empty">Ei omia kameroita. Merkitse puuttuva kamera ajon aikana alapalkin painikkeella (📷 Merkitse kamera).</p>',
     { back: true },
   );
 }
@@ -772,7 +785,7 @@ async function boot() {
     log('prefs', { sound: prefs.sound });
     renderSound();
   };
-  $('btnAhead').onclick = () => (sheetMode === 'ahead' ? closeSheet() : renderAhead(true));
+  $('btnMark').onclick = markCam;
   $('btnMenu').onclick = () => {
     if (!isStopped()) return flash('Valikko avautuu, kun auto on pysähtynyt.');
     sheetMode === 'menu' ? closeSheet() : renderMenu(true);
