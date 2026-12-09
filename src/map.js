@@ -186,7 +186,7 @@ const NATURE_DAY = {
   minor_casing: '#C9C4B8',
   landcover: { grassland: '#D6E8C8', barren: '#EFEADB', urban_area: '#E3E1DC', farmland: '#E2EDD2', glacier: '#FFFFFF', scrub: '#D3E3C2', forest: '#BFDBAF' },
 };
-export const MAP_THEME = 'sininen';
+export const MAP_THEME = 'luonto-yo'; // Pekan valinta 9.12.2026
 const THEMES = {
   sininen: () => ({ ...base0, ...pick(lighten(LOGO, Number(localStorage.getItem('mapLight') ?? MAP_LIGHT)), base0) }),
   'luonto-yo': () => ({ ...base0, ...NATURE_NIGHT, landcover: { ...base0.landcover, ...NATURE_NIGHT.landcover } }),
