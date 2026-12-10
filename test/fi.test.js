@@ -122,15 +122,3 @@ test('tietyöt: vaihe, työaika, tuleva ja pelkkä nopeusrajoitus', async () => 
   assert.equal(items.length, 0);
   assert.deepEqual(skipped, { tuleva: 1 });
 });
-
-test('huoltoalue piilotetaan, jos huoltoasema on lähellä (Googlen tapaan vain pumppu)', async () => {
-  const { parsePlaces } = await import('../src/places-pure.js');
-  const pt = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: props });
-  const { places } = parsePlaces({ features: [
-    pt(23.77, 61.48, { laji: 'huoltoalue', osm: 'way/1' }),
-    pt(23.7705, 61.4802, { laji: 'huoltoasema', osm: 'node/2', nimi: 'ABC' }),
-    pt(25.0, 62.0, { laji: 'huoltoalue', osm: 'way/3' }),
-  ] });
-  assert.deepEqual(places.map((p) => p.kind).sort(), ['fuel', 'services']);
-  assert.ok(places.some((p) => p.key === 'osm:way/3'));
-});

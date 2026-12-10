@@ -5,10 +5,6 @@ export const SCHEMA = 'suni.autokartta.kohteet/1';
 export const MIN_FEATURES = 500;
 export const MAX_AGE_MS = 7 * 24 * 3600 * 1000; // päivitys kerran viikossa
 
-import { distance } from './engine-pure.js';
-
-export const SERVICES_FUEL_M = 300; // huoltoalue piilotetaan, jos huoltoasema on näin lähellä (Googlen tapaan pelkkä pumppu)
-
 const PALVELU = { wc: 'WC', polttoaine: 'polttoaine', ruoka: 'ruokailu', kahvila: 'kahvila' };
 
 /** Kelpaako tiedosto käyttöön (oikea sopimus ja riittävästi kohteita). */
@@ -62,7 +58,5 @@ export function parsePlaces(fc) {
       });
     }
   }
-  const fuel = places.filter((x) => x.kind === 'fuel');
-  const kept = places.filter((x) => x.kind !== 'services' || !fuel.some((f) => distance(x.pts[0][0], x.pts[0][1], f.pts[0][0], f.pts[0][1]) < SERVICES_FUEL_M));
-  return { cameras, places: kept, generated: fc?.generated || null };
+  return { cameras, places, generated: fc?.generated || null };
 }
