@@ -1,17 +1,22 @@
-// Värinäpalaute Revontulen ja Eräkarttojen tapaan (suni-ui createHaptics/installHaptics): vain sovelluksessa,
-// Capacitorin Haptics-lisäosalla. Kytkimet ja valinnat: "valinta muuttui", sulje- ja takaisin-napit: kevyt isku,
-// (natiivipuoli: @capacitor/haptics package.jsonissa, cap sync lisää sen iOS-projektiin) voimakkuusliuku: naksahdus askelilla. Ei karttanappeja eikä isoja nappeja. Asetus Valikko > Ääni > Värinäpalaute.
+// Värinäpalaute Revontulen tapaan (suni-ui createHaptics/installHaptics): vain sovelluksessa, Capacitorin
+// Haptics-lisäosalla (@capacitor/haptics, natiivipuoli). Kytkimet ja valinnat: "valinta muuttui"; napit
+// (valikko, sijainti/kompassi, Äänet, Merkitse kamera, Kumoa, sulje, takaisin): kevyt isku; voimakkuusliuku:
+// naksahdus askelilla. Asetus Valikko > Ääni > Värinäpalaute.
+import { Capacitor } from '@capacitor/core';
 import { prefs } from './main.js';
 
-const UI = window.SuniUI;
-const h = UI?.createHaptics({ isEnabled: () => prefs.haptics !== false });
-export const hapticsSupported = !!h?.supported;
+let h = null;
+export const hapticsSupported = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Haptics');
 export const haptic = {
   selection: () => h?.selection(),
   impact: () => h?.impact(),
   tick: () => h?.tick(),
   end: () => h?.end(),
 };
+// Luodaan vasta käynnistyksessä, kun Capacitorin silta on varmasti valmis (9.12. versio loi sen moduulin latautuessa).
 export function initHaptics() {
-  if (h) UI.installHaptics(h, { impactSel: '.sheet-close, .sheet-back' });
+  const UI = window.SuniUI;
+  if (!UI || !hapticsSupported) return;
+  h = UI.createHaptics({ isEnabled: () => prefs.haptics !== false });
+  UI.installHaptics(h, { impactSel: '.sheet-close, .sheet-back, .gbtn, .big, #flash button, .pick' });
 }
