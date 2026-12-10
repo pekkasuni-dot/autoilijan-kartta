@@ -105,20 +105,7 @@ const GLYPH = {
     g.restore();
   },
   // Levähdysalue: pöytä ja penkit (piknik), huoltoalue: kahvikuppi ja polttoaine-tippa.
-  rest(g) {
-    g.fillStyle = '#fff';
-    g.fillRect(-11, -6, 22, 3.2);
-    g.fillRect(-13, 1, 26, 2.6);
-    g.save();
-    g.lineWidth = 2.4;
-    g.strokeStyle = '#fff';
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(-6, -3); g.lineTo(-10, 11);
-    g.moveTo(6, -3); g.lineTo(10, 11);
-    g.stroke();
-    g.restore();
-  },
+  rest: (g) => text(g, 'P', 24, '#fff', 1.5, 800), // Pekka 10.12.: P takaisin
   services(g) {
     g.fillStyle = '#fff';
     g.beginPath();
