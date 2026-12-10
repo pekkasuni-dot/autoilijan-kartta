@@ -137,12 +137,11 @@ const GLYPH = {
     g.save();
     g.scale(0.72, 0.72);
     g.translate(-20, -20);
-    g.fillStyle = '#F5A800';
+    // Pekka 10.12.: neliön sijaan musta ympyrä kameran ympärille.
     g.strokeStyle = '#111';
-    g.lineWidth = 2.2;
+    g.lineWidth = 2.6;
     g.beginPath();
-    g.roundRect(1.5, 1.5, 37, 37, 4);
-    g.fill();
+    g.arc(20, 20, 23, 0, Math.PI * 2);
     g.stroke();
     g.fillStyle = '#111';
     g.beginPath();
@@ -184,10 +183,14 @@ const GLYPH = {
   // Tietyö: lapioiva mies ilman kolmiota (Pekan mallikuva, suomalainen merkki A11). Koordinaatit mallikuvasta.
   roadwork(g) {
     g.save();
-    g.scale(0.05, 0.05);
-    g.translate(-640, -1110);
+    g.scale(0.04, 0.04);
+    g.translate(-640, -1125);
     g.fillStyle = '#111';
     g.strokeStyle = '#111';
+    g.lineWidth = 55; // musta ympyrä (Pekka 10.12.)
+    g.beginPath();
+    g.arc(640, 1125, 410, 0, Math.PI * 2);
+    g.stroke();
     g.lineCap = 'round';
     g.lineJoin = 'round';
     g.beginPath();
