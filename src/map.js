@@ -8,7 +8,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import { roadLayers, drawShield } from './roads.js';
 import { KIND_STYLE } from './icons.js';
 import { drawPin, drawCameraPin } from './pins.js';
-import { bigZoom } from './declutter-pure.js';
+import { bigZoom, sidePairs } from './declutter-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
@@ -307,6 +307,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         'icon-ignore-placement': true,
         // Pisaran kärki kameran kohtaan.
         'icon-anchor': 'bottom', // merkin kärki kohteen paikkaan
+        // Huoltoalue ja huoltoasema samassa paikassa: vierekkäin (declutter-pure sidePairs).
+        'icon-offset': ['match', ['coalesce', ['get', 'side'], 0], -1, ['literal', [-21, 0]], 1, ['literal', [21, 0]], ['literal', [0, 0]]],
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
@@ -329,6 +331,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   let bz = {};
   let bzSig = '';
   let bzCache = {};
+  let pairs = { side: {}, partner: {} };
   let opNow = {};
   let opTgt = {};
   let opAnim = 0;
@@ -469,16 +472,19 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         const sig = list.map((it) => it.key).join('|');
         if (sig !== bzSig) {
           bzSig = sig;
-          bzCache = bigZoom(list.map((it) => {
+          pairs = sidePairs(list);
+          bzCache = bigZoom(list.filter((it) => !(it.key in pairs.partner)).map((it) => {
             const mid = it.pts[Math.floor(it.pts.length / 2)];
             return { key: it.key, lat: mid[0], lon: mid[1], prio: (KIND_STYLE[it.kind] || KIND_STYLE.disruption).prio };
           }));
+          for (const [s, f] of Object.entries(pairs.partner)) bzCache[s] = bzCache[f];
         }
         const zs = bzCache;
         for (const it of list) {
           const st = KIND_STYLE[it.kind] || KIND_STYLE.disruption;
           const props = { key: it.key, kind: it.kind, color: it.kind === 'camera' ? '#FEB70C' : st.color, prio: st.prio, bz: Math.min(99, zs[it.key] ?? 99) };
           if (it.bearing != null) props.dir = it.bearing;
+          if (pairs.side[it.key]) props.side = pairs.side[it.key];
           if (it.kind === 'camera' && it.limit != null) props.limit = it.limit;
           if (it.kind === 'camera' && it.camType && it.camType !== 'speed') props.ctype = it.camType;
           const mid = it.pts[Math.floor(it.pts.length / 2)];

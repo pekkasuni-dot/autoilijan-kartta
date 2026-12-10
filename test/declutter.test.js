@@ -12,3 +12,14 @@ test('lähekkäiset: tärkeämpi iso aiemmin, toinen vasta lähempää; yksinäi
   assert.equal(r.c, 5);
   assert.ok(r.b > 12 && r.b <= 17, String(r.b));
 });
+
+test('sidePairs: huoltoalue ja lähellä oleva huoltoasema vierekkäin', async () => {
+  const { sidePairs } = await import('../src/declutter-pure.js');
+  const { side, partner } = sidePairs([
+    { key: 's', kind: 'services', pts: [[61.48, 23.77]] },
+    { key: 'f', kind: 'fuel', pts: [[61.4803, 23.7702]] },
+    { key: 'f2', kind: 'fuel', pts: [[61.5, 23.8]] },
+  ]);
+  assert.deepEqual(side, { s: -1, f: 1 });
+  assert.deepEqual(partner, { s: 'f' });
+});

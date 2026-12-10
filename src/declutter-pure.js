@@ -51,3 +51,36 @@ export function bigZoom(pts, { boxPx = 48, zMin = 5, zMax = 17, step = 0.5 } = {
   }
   return Object.fromEntries(order.map((p, i) => [p.key, big[i]]));
 }
+
+/**
+ * Huoltoalue ja huoltoasema samassa paikassa (Pekka 10.12.: molemmat näkyviin, mutta ei päällekkäin):
+ * parit, joiden etäisyys < maxM. -> { side: { key: -1 | 1 }, partner: { huoltoalueen key: huoltoaseman key } }.
+ * Huoltoalue piirretään vasemmalle, huoltoasema oikealle, ja pari tulee isoksi yhdessä.
+ */
+export function sidePairs(items, maxM = 120) {
+  const side = {};
+  const partner = {};
+  const fuel = items.filter((it) => it.kind === 'fuel');
+  for (const s of items) {
+    if (s.kind !== 'services') continue;
+    const [la, lo] = s.pts[0];
+    let best = null;
+    let bestD = maxM;
+    for (const f of fuel) {
+      if (f.key in side) continue;
+      const dy = (f.pts[0][0] - la) * 111320;
+      const dx = (f.pts[0][1] - lo) * 111320 * Math.cos((la * Math.PI) / 180);
+      const d = Math.hypot(dx, dy);
+      if (d < bestD) {
+        bestD = d;
+        best = f;
+      }
+    }
+    if (best) {
+      side[s.key] = -1;
+      side[best.key] = 1;
+      partner[s.key] = best.key;
+    }
+  }
+  return { side, partner };
+}
