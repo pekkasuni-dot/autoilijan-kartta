@@ -143,6 +143,10 @@ const GLYPH = {
     g.beginPath();
     g.arc(20, 20, 23, 0, Math.PI * 2);
     g.stroke();
+    // Pekka 10.12.: kamera hieman isommaksi ympyrän sisällä.
+    g.translate(21, 21);
+    g.scale(1.2, 1.2);
+    g.translate(-21, -21);
     g.fillStyle = '#111';
     g.beginPath();
     g.roundRect(8, 10, 16, 22, 2.5);
