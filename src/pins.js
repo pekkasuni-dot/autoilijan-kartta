@@ -26,14 +26,22 @@ function base(color, px) {
   g.shadowColor = 'rgba(0,0,0,0.55)';
   g.shadowBlur = 3;
   g.shadowOffsetY = 1.5;
+  // Ääriviiva mitattu Pekan Google Maps -kuvakaappauksesta: ympyrä, josta sivut lähtevät 48° vaakatason alapuolelta
+  // suorina kohti kärkeä, ja kärki on pyöristetty (korkeus/leveys noin 1,16).
+  const R = 27, cy = 27, th = (48 * Math.PI) / 180;
+  const tx = R * Math.cos(th), ty = cy + R * Math.sin(th);
+  g.beginPath();
+  g.arc(28, cy, R, th, Math.PI - th, true);
+  g.arcTo(28, cy + 37.5, 28 + tx, ty, 7.5);
+  g.closePath();
   g.fillStyle = '#fff';
-  g.fill(new Path2D('M28 64 21 53.2A24 24 0 1 1 35 53.2Z'));
+  g.fill();
   g.shadowColor = 'transparent';
   g.beginPath();
-  g.arc(28, 29, 21, 0, Math.PI * 2);
+  g.arc(28, cy, 22.4, 0, Math.PI * 2);
   g.fillStyle = color;
   g.fill();
-  g.translate(28, 29);
+  g.translate(28, cy);
   return { c, g, ratio };
 }
 const done = ({ c, g, ratio }) => ({ data: g.getImageData(0, 0, c.width, c.height), ratio });
