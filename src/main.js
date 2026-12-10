@@ -360,7 +360,7 @@ function updateTrain({ lat, lon, kmh, now }) {
   const st = trainState(S.trainSt, { ...rr, kmh, now });
   if (st.on !== !!S.trainSt?.on) {
     log('train', { on: st.on, road: Math.round(Math.min(rr.road, 999)), rail: Math.round(Math.min(rr.rail, 999)), kmh });
-    flash(st.on ? 'Näyttää siltä, että olet junassa. Varoitukset ovat tauolla.' : 'Olet taas tiellä. Varoitukset jatkuvat.');
+    flash(st.on ? 'Tietä ei ole lähellä. Varoitukset ovat tauolla.' : 'Tie löytyi. Varoitukset jatkuvat.');
   }
   S.trainSt = st;
   S.train = st.on;
@@ -483,7 +483,7 @@ function renderNext() {
   }
   if (S.train) {
     $('nextIcon').innerHTML = '';
-    $('nextTitle').textContent = 'Junassa?';
+    $('nextTitle').textContent = 'Odotetaan tietä';
     $('nextSub').textContent = 'Varoitukset tauolla';
     $('nextDist').textContent = '';
     return;
