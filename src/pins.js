@@ -120,7 +120,7 @@ const GLYPH = {
   services(g) {
     g.save();
     g.scale(1.25, 1.25);
-    g.translate(3.4, -3.5); // kupin ääriviivojen keskikohta kiekon keskelle
+    g.translate(4.7, -3.5); // kupin painopiste kiekon keskelle (Pekka 10.12.: oli liikaa vasemmalla)
     g.fillStyle = '#fff';
     g.beginPath();
     g.roundRect(-12, -5, 13, 13, [0, 0, 4, 4]);
