@@ -213,6 +213,13 @@ function style(url) {
   return s;
 }
 
+// Oman sijainnin merkit (Valikko > Kartta > Oma sijainti). Ilman kulkusuuntaa näytetään aina piste.
+const ME_SVG = {
+  arrow: '<svg viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 33.5 35 20 27.5 6.5 35Z" fill="#02DDFB" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
+  car: '<svg viewBox="0 0 40 40" width="40" height="40"><rect x="10" y="4" width="20" height="32" rx="7" fill="#02DDFB" stroke="#fff" stroke-width="2.4"/><path d="M13.5 13.5q6.5-3 13 0l-1.5 5h-10z" fill="#011230"/><path d="M14.5 28.5h11l1.2 3.5q-6.7 2-13.4 0z" fill="#011230"/></svg>',
+  dot: '',
+};
+
 const PITCH_3D = 55; // kallistus ajosuunta ylös -tilassa (asteina)
 
 const FINLAND = [
@@ -220,7 +227,7 @@ const FINLAND = [
   [31.6, 70.1],
 ];
 
-export function createMap(container, { onPick, onUserMove, onFollow, northUp: north = false } = {}) {
+export function createMap(container, { onPick, onUserMove, onFollow, northUp: north = false, meIcon = 'arrow' } = {}) {
   let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
   const map = new maplibregl.Map({
@@ -285,6 +292,14 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   // Oma sijainti: nuoli (kartta käännetään kulkusuunnan mukaan, joten nuoli osoittaa ylös).
   const el = document.createElement('div');
   el.className = 'me';
+  let icon = meIcon;
+  let hasDir = false;
+  function drawMe() {
+    const k = hasDir ? icon : 'dot';
+    el.dataset.icon = k;
+    el.innerHTML = ME_SVG[k] || '';
+  }
+  drawMe();
   const me = new maplibregl.Marker({ element: el, rotationAlignment: 'map' });
   let meAdded = false;
   let follow = true;
@@ -326,7 +341,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     // Pohjoinen ylös = tasainen kartta. Kallistus vaihtuu pehmeästi (aikavakio 0,4 s).
     const pTarget = northUp ? 0 : PITCH_3D;
     shown.pitch += (pTarget - shown.pitch) * (1 - Math.exp(-dtFrame / 0.4));
-    if (follow) {
+    // Sormi kartalla: ei siirretä karttaa, muuten jumpTo katkaisee vedon ennen kuin se ehtii alkaa (palaute 10.12.2026).
+    if (follow && !touching) {
       const h = map.getContainer().clientHeight;
       map.jumpTo({
         center: [shown.lon, shown.lat],
@@ -346,7 +362,13 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     }
   });
 
-  for (const ev of ['dragstart', 'pitchstart']) map.on(ev, (e) => {
+  let touching = false;
+  const cont = map.getCanvasContainer();
+  cont.addEventListener('pointerdown', () => (touching = true), { passive: true });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => (touching = false), { passive: true });
+  cont.addEventListener('touchstart', () => (touching = true), { passive: true });
+  window.addEventListener('touchend', (e) => !e.touches.length && (touching = false), { passive: true });
+  for (const ev of ['dragstart', 'pitchstart', 'zoomstart', 'rotatestart']) map.on(ev, (e) => {
     if (e.originalEvent) {
       if (follow) {
         follow = false;
@@ -381,7 +403,10 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     setMe({ lat, lon, heading, speed }) {
       // Sijainti tulee noin kerran sekunnissa. Nuoli ja kartta liikkuvat sulavasti animaatiosilmukassa (anim),
       // joka ennustaa sijainnin nopeuden ja suunnan perusteella fixien välissä (koeajo 9.12.2026: nuoli töksähteli).
-      el.classList.toggle('dir', heading != null);
+      if (hasDir !== (heading != null)) {
+        hasDir = heading != null;
+        drawMe();
+      }
       fix = { lat, lon, heading, speed: speed || 0, t: performance.now() };
       if (!meAdded) {
         me.setLngLat([lon, lat]).addTo(map);
@@ -412,5 +437,9 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       if (fix && !rafId) rafId = requestAnimationFrame(anim);
     },
     isFollowing: () => follow,
+    setMeIcon(k) {
+      icon = k;
+      drawMe();
+    },
   };
 }

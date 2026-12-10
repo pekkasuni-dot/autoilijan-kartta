@@ -54,10 +54,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .big[aria-pressed='false'] { color: var(--danger); }
 
 /* Oma sijainti */
-.me { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
-.me.dir { width: 0; height: 0; border-radius: 0; background: none; box-shadow: none;
-  border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 34px solid var(--auto-cyan);
-  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 10px rgba(2, 221, 251, 0.6)); }
+.me[data-icon='dot'] { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
+.me[data-icon='arrow'], .me[data-icon='car'] { width: 40px; height: 40px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px rgba(2, 221, 251, 0.5)); }
+.me svg { display: block; }
 
 /* Alaikkuna */
 .sheet { position: fixed; z-index: 10; left: var(--sheet-side); right: var(--sheet-side); bottom: 0; max-height: 78%;

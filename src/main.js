@@ -102,6 +102,7 @@ const DEFAULT_PREFS = {
   restTypes: { rest: true, services: true, fuel: true },
   signal: true, // liikennevalokamerat (OSM enforcement=traffic_signals)
   haptics: true, // värinäpalaute (vain sovelluksessa)
+  meIcon: 'arrow', // oman sijainnin merkki: arrow | car | dot
 };
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
@@ -617,6 +618,7 @@ const MENU_TABS = [
 const PICKS = {
   dist: { pref: 'warnDist', opts: [[0, 'Automaattinen'], [250, '250 m'], [500, '500 m'], [750, '750 m'], [1000, '1 km']], short: (v) => (v ? (v >= 1000 ? '1 km' : `${v} m`) : 'Auto') },
   margin: { pref: 'margin', opts: [[0, 'Tarkka'], [3, '+3 km/h'], [5, '+5 km/h']] },
+  me: { pref: 'meIcon', opts: [['arrow', 'Nuoli'], ['car', 'Auto'], ['dot', 'Piste']] },
   north: { pref: 'northUp', opts: [[false, 'Ajosuunta, 3D'], [true, 'Pohjoinen ylös']] },
 };
 let menuTab = ls.get('menuTab', 'warn');
@@ -648,7 +650,7 @@ function menuTabHtml(tab) {
       grp('Ajo', sw('autoStart', prefs.autoStart, 'Käynnisty automaattisesti') + sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä') + sw('gpsWarn', prefs.gpsWarn, 'GPS-katkovaroitus'), 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 minuutin pysähdyksen jälkeen.')
     );
   if (tab === 'map')
-    return grp('Kartta', pickRow('north', 'Kartan suunta')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat'));
+    return grp('Kartta', pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat'));
   return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja') + navRow('dev', 'Kehittäjä'));
 }
 
@@ -687,6 +689,12 @@ function closePick() {
 function choosePick(id, v) {
   const pk = PICKS[id];
   if (id === 'north') setNorthUp(v);
+  else if (id === 'me') {
+    prefs.meIcon = v;
+    savePrefs();
+    mapView?.setMeIcon(v);
+    log('prefs', { meIcon: v });
+  }
   else {
     prefs[pk.pref] = v;
     savePrefs();
@@ -827,7 +835,6 @@ async function boot() {
   };
   $('btnMark').onclick = markCam;
   $('btnMenu').onclick = () => {
-    if (!isStopped()) return flash('Valikko avautuu, kun auto on pysähtynyt.');
     sheetMode === 'menu' ? closeSheet() : renderMenu(true);
   };
   $('sheetClose').onclick = closeSheet;
@@ -890,6 +897,7 @@ async function boot() {
     },
     onFollow: setFollowBtn,
     northUp: prefs.northUp,
+    meIcon: prefs.meIcon,
   });
   setFollowBtn(true);
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
