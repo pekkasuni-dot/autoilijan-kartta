@@ -1,7 +1,8 @@
 name: iOS (TestFlight)
 
 # Autokartan (kehitysversio fi.suni.autokartta.dev) iOS-käännös.
-# - Push claude/**-haaraan: vain käännöstarkistus (ei allekirjoitusta, ei salaisuuksia, ei TestFlightia).
+# - Push claude/**-haaraan, viestissä [ios-check]: vain käännöstarkistus (ei allekirjoitusta, ei TestFlightia).
+#   Muut pushit eivät käynnistä macOS-ajoa lainkaan (minuuttien säästö).
 # - Käsiajo (workflow_dispatch) upload = true, tai push, jonka commit-viestissä on [testflight]:
 #   käännös ja lähetys TestFlightiin.
 #   Tarvitsee salaisuudet APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (samat kuin Eräkartoissa)
@@ -31,6 +32,9 @@ concurrency:
 
 jobs:
   build:
+    # 10.12.2026: yksityisen repon macOS-minuutit loppuivat tavallisista pusheista. Ajetaan vain, kun pyydetään:
+    # [testflight] (käännös + lähetys), [ios-check] (pelkkä käännöstarkistus, esim. natiivimuutoksen jälkeen) tai käsiajo.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]') || contains(github.event.head_commit.message, '[ios-check]')
     runs-on: macos-15
     timeout-minutes: 45
     env:
