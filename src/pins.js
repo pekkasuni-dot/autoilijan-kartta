@@ -116,7 +116,11 @@ const GLYPH = {
       `M${X(370)} ${Y(989)}H${X(517)}A${R} ${R} 0 0 1 ${X(517)} ${Y(1184)}H${X(431)}V${Y(1308)}H${X(370)}Z` +
       `M${X(431)} ${Y(1039)}H${X(501)}A${r} ${r} 0 0 1 ${X(501)} ${Y(1135)}H${X(431)}Z`), 'evenodd');
   },
+  // Huoltoalue: kahvikuppi (Pekka 10.12.: pisara pois, kuppi isommaksi ja keskelle).
   services(g) {
+    g.save();
+    g.scale(1.25, 1.25);
+    g.translate(3.4, -3.5); // kupin ääriviivojen keskikohta kiekon keskelle
     g.fillStyle = '#fff';
     g.beginPath();
     g.roundRect(-12, -5, 13, 13, [0, 0, 4, 4]);
@@ -127,8 +131,9 @@ const GLYPH = {
     g.arc(2, 1.5, 3.2, -Math.PI / 2, Math.PI / 2);
     g.stroke();
     g.fillRect(-13, 10, 15, 2);
-    g.fill(new Path2D('M9 -12c0 0 -4.5 5.2 -4.5 8a4.5 4.5 0 0 0 9 0c0 -2.8 -4.5 -8 -4.5 -8z'));
+    g.restore();
   },
+
   // Suomalainen nopeusvalvontamerkki (keltainen neliö, musta kamera), sama kuin yläpalkissa (CAMERA_SIGN_SVG).
   camSign(g) {
     g.save();
