@@ -6,6 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { KIND_STYLE, drawIcon, drawCameraSign } from './icons.js';
+import { bigZoom } from './declutter-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
@@ -247,13 +248,31 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       const img = drawIcon(kind);
       map.addImage(`k-${kind}`, img.data, { pixelRatio: img.ratio });
     }
-    map.addSource('items', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('items', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' });
     map.addLayer({
       id: 'item-lines',
       type: 'line',
       source: 'items',
       filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2, 14, 6], 'line-opacity': 0.8 },
+    });
+    // Pallo + pompsahdus (Revontulen tapaan): op 0 = pieni pallo, 1 = iso kuvake (feature-state, ks. declutter).
+    const op = ['coalesce', ['feature-state', 'op'], 0];
+    map.addLayer({
+      id: 'item-dots',
+      type: 'circle',
+      source: 'items',
+      filter: ['==', ['geometry-type'], 'Point'],
+      layout: { 'circle-sort-key': ['-', 0, ['get', 'bz']] },
+      paint: {
+        // Pallo kasvaa kiekoksi (ylitys easeOutBackista) ja häipyy, kun kuvake tulee esiin.
+        'circle-radius': ['+', 5, ['*', 11, op]],
+        'circle-color': ['get', 'color'],
+        'circle-stroke-color': '#0b1630',
+        'circle-stroke-width': 1.5,
+        'circle-opacity': ['interpolate', ['linear'], op, 0, 0.95, 0.6, 0.95, 1, 0],
+        'circle-stroke-opacity': ['interpolate', ['linear'], op, 0, 0.95, 0.6, 0.95, 1, 0],
+      },
     });
     map.addLayer({
       id: 'item-icons',
@@ -273,21 +292,76 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         ],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 12, 0.85, 15, 1],
         'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
         // Pisaran kärki kameran kohtaan.
         'icon-anchor': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['any', ['has', 'limit'], ['has', 'ctype']]], 'bottom', 'center'],
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
+      paint: { 'icon-opacity': ['interpolate', ['linear'], op, 0.5, 0, 1, 1] },
     });
+    map.on('zoom', () => updateIcons(true));
     map.on('styleimagemissing', (e) => {
       const m = /^cam-(?:(signal|user)-)?(\d+)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
       const img = drawCameraSign(Number(m[2]), 46, m[1] || 'speed');
       map.addImage(e.id, img.data, { pixelRatio: img.ratio });
     });
-    map.on('click', 'item-icons', (e) => onPick?.(e.features[0]?.properties?.key));
+    // Vain isot kuvakkeet ovat napautettavia; pallosta napautus zoomaa lähemmäs.
+    map.on('click', 'item-icons', (e) => {
+      const k = e.features.map((f) => f.properties.key).find((key) => isBig(key));
+      if (k) onPick?.(k);
+    });
+    map.on('click', 'item-dots', (e) => {
+      if (e.features.some((f) => isBig(f.properties.key))) return;
+      map.easeTo({ center: e.lngLat, zoom: map.getZoom() + 2, duration: 400 });
+    });
     map.on('click', 'item-lines', (e) => onPick?.(e.features[0]?.properties?.key));
   });
+
+  // ---- Harvennus (declutter-pure.js): bz = zoom, josta lähtien iso; op animoidaan feature-statena. ----
+  let bz = {};
+  let bzSig = '';
+  let bzCache = {};
+  let opNow = {};
+  let opTgt = {};
+  let opAnim = 0;
+  const isBig = (key) => map.getZoom() >= (bz[key] ?? Infinity) - 1e-6;
+  const ease = (k, up) => {
+    if (!up) return 1 - (1 - k) ** 3;
+    const c = 1.6, x = k - 1;
+    return 1 + (c + 1) * x * x * x + c * x * x; // easeOutBack: pieni ylitys ja asettuminen
+  };
+  function updateIcons(anim) {
+    if (!map.getSource('items')) return;
+    const now = performance.now();
+    for (const key of Object.keys(bz)) {
+      const to = isBig(key) ? 1 : 0;
+      const cur = opNow[key] ?? 0;
+      const a = opTgt[key];
+      if (!anim) {
+        opTgt[key] = null;
+        opNow[key] = to;
+        map.setFeatureState({ source: 'items', id: key }, { op: to });
+      } else if (a ? a.to !== to : cur !== to) opTgt[key] = { from: cur, to, t0: now, ms: to ? 420 : 200 };
+    }
+    if (opAnim || !anim) return;
+    const step = (t) => {
+      let more = false;
+      for (const key of Object.keys(opTgt)) {
+        const a = opTgt[key];
+        if (!a) continue;
+        const k = Math.min(1, (t - a.t0) / a.ms);
+        const v = k >= 1 ? a.to : a.from + (a.to - a.from) * ease(k, a.to > a.from);
+        opNow[key] = v;
+        map.setFeatureState({ source: 'items', id: key }, { op: v });
+        if (k < 1) more = true;
+        else opTgt[key] = null;
+      }
+      opAnim = more ? requestAnimationFrame(step) : 0;
+    };
+    opAnim = requestAnimationFrame(step);
+  }
 
   // Oma sijainti: nuoli (kartta käännetään kulkusuunnan mukaan, joten nuoli osoittaa ylös).
   const el = document.createElement('div');
@@ -385,9 +459,19 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     setItems(list) {
       ready.then(() => {
         const features = [];
+        // Lasketaan uudelleen vain, kun kohteet muuttuvat (laskenta ~kymmeniä ms tuhansille kohteille).
+        const sig = list.map((it) => it.key).join('|');
+        if (sig !== bzSig) {
+          bzSig = sig;
+          bzCache = bigZoom(list.map((it) => {
+            const mid = it.pts[Math.floor(it.pts.length / 2)];
+            return { key: it.key, lat: mid[0], lon: mid[1], prio: (KIND_STYLE[it.kind] || KIND_STYLE.disruption).prio };
+          }));
+        }
+        const zs = bzCache;
         for (const it of list) {
           const st = KIND_STYLE[it.kind] || KIND_STYLE.disruption;
-          const props = { key: it.key, kind: it.kind, color: st.color, prio: st.prio };
+          const props = { key: it.key, kind: it.kind, color: it.kind === 'camera' ? '#FEB70C' : st.color, prio: st.prio, bz: Math.min(99, zs[it.key] ?? 99) };
           if (it.bearing != null) props.dir = it.bearing;
           if (it.kind === 'camera' && it.limit != null) props.limit = it.limit;
           if (it.kind === 'camera' && it.camType && it.camType !== 'speed') props.ctype = it.camType;
@@ -398,6 +482,9 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           }
         }
         map.getSource('items')?.setData({ type: 'FeatureCollection', features });
+        bz = zs;
+        for (const k of Object.keys(opNow)) if (!(k in zs)) delete opNow[k];
+        updateIcons(false);
       });
     },
     setMe({ lat, lon, heading, speed }) {

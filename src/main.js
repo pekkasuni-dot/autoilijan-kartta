@@ -923,6 +923,7 @@ async function boot() {
     meIcon: prefs.meIcon,
   });
   setFollowBtn(true);
+  if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
