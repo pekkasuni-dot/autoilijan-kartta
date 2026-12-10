@@ -56,14 +56,15 @@ function text(g, t, size, color, y = 0, weight = 800) {
 }
 function sign(g, n) {
   g.beginPath();
-  g.arc(0, 0, 15.5, 0, Math.PI * 2);
+  // Pekka 10.12.: värillistä reunaa vähemmän -> merkki lähes kiekon kokoinen.
+  g.arc(0, 0, 17.8, 0, Math.PI * 2);
   g.fillStyle = '#E3001B';
   g.fill();
   g.beginPath();
-  g.arc(0, 0, 11.3, 0, Math.PI * 2);
+  g.arc(0, 0, 13, 0, Math.PI * 2);
   g.fillStyle = '#fff';
   g.fill();
-  text(g, String(n), n > 99 ? 11 : 14, '#000', 1, 700);
+  text(g, String(n), n > 99 ? 12.5 : 16, '#000', 1, 700);
 }
 const GLYPH = {
   camera(g) {
@@ -180,13 +181,34 @@ const GLYPH = {
       g.fill();
     }
   },
+  // Tietyö: lapioiva mies ilman kolmiota (Pekan mallikuva, suomalainen merkki A11). Koordinaatit mallikuvasta.
   roadwork(g) {
+    g.save();
+    g.scale(0.05, 0.05);
+    g.translate(-640, -1110);
     g.fillStyle = '#111';
+    g.strokeStyle = '#111';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
     g.beginPath();
-    g.arc(2, -9, 2.6, 0, Math.PI * 2);
+    g.arc(615, 925, 55, 0, Math.PI * 2);
     g.fill();
-    g.fill(new Path2D('M-1 -5l6 2-2 8 5 6-2.5 1.5-5.5-6-3 5-2.5-1 3.5-8z'));
-    g.fillRect(-11, 10, 14, 2);
+    const seg = (w, ...p) => {
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
+      g.stroke();
+    };
+    seg(115, 505, 1005, 485, 1140); // vartalo
+    seg(55, 470, 990, 385, 1050); // takakäsi
+    seg(55, 555, 1000, 565, 1160); // etukäsi
+    seg(24, 520, 1110, 680, 1240); // lapion varsi
+    seg(65, 470, 1160, 360, 1325); // vasen jalka
+    seg(65, 530, 1160, 530, 1325); // oikea jalka
+    g.fill(new Path2D('M640 1215 705 1200 728 1255 695 1290 648 1268Z')); // lapion terä
+    g.fill(new Path2D('M615 1355 690 1300 745 1245 800 1195 845 1200 955 1355Z')); // maakasa
+    g.restore();
   },
 };
 

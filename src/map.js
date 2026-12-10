@@ -5,6 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
+import { roadLayers, drawShield } from './roads.js';
 import { KIND_STYLE } from './icons.js';
 import { drawPin, drawCameraPin } from './pins.js';
 import { bigZoom } from './declutter-pure.js';
@@ -208,7 +209,7 @@ function style(url) {
   const s = { version: 8, glyphs: `${base}fonts/{fontstack}/{range}.pbf`, sprite: `${base}sprites/dark`, sources: {}, layers: [] };
   if (url) {
     s.sources.protomaps = { type: 'vector', url: `pmtiles://${url}`, attribution: '© OpenStreetMap contributors, Protomaps' };
-    s.layers = layers('protomaps', FLAVOR, { lang: 'fi' });
+    s.layers = roadLayers(layers('protomaps', FLAVOR, { lang: 'fi' }));
   } else {
     s.layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
   }
@@ -242,6 +243,16 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     maxZoom: 17.5,
   });
   const ready = new Promise((r) => map.once('load', r));
+  // Tienumerokilvet piirretään tarvittaessa (fish:<numero>, ks. roads.js).
+  // Kamerakuvat (cam-80, cam-signal-0, ...) piirretään tarvittaessa. MapLibre 6: resolver ennen ruudun piirtoa
+  // (styleimagemissing-tapahtuma tulee vasta, kun ruutu on jo piirretty ilman kuvaa).
+  map.setMissingStyleImageResolver((id) => {
+    if (map.hasImage(id)) return;
+    const f = /^fish:(\d+)$/.exec(id);
+    const c = /^cam-(?:(signal|user)-)?(\d+)$/.exec(id);
+    const img = f ? drawShield(Number(f[1])) : c ? drawCameraPin(Number(c[2]), c[1] || 'speed') : null;
+    if (img) map.addImage(id, img.data, { pixelRatio: img.ratio });
+  });
   if (import.meta.env.DEV) window.__map = map; // kehityspalvelimen kuvakaappauksia varten
 
   ready.then(() => {
@@ -302,12 +313,6 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       paint: { 'icon-opacity': ['interpolate', ['linear'], op, 0.5, 0, 1, 1] },
     });
     map.on('zoom', () => updateIcons(true));
-    map.on('styleimagemissing', (e) => {
-      const m = /^cam-(?:(signal|user)-)?(\d+)$/.exec(e.id);
-      if (!m || map.hasImage(e.id)) return;
-      const img = drawCameraPin(Number(m[2]), m[1] || 'speed');
-      map.addImage(e.id, img.data, { pixelRatio: img.ratio });
-    });
     // Vain isot kuvakkeet ovat napautettavia; pallosta napautus zoomaa lähemmäs.
     map.on('click', 'item-icons', (e) => {
       const k = e.features.map((f) => f.properties.key).find((key) => isBig(key));
