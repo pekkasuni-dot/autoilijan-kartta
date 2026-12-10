@@ -7,8 +7,40 @@ export const KIND_STYLE = {
   roadwork: { color: '#FFD166', glyph: '🚧', prio: 3, label: 'Tietyö' },
   rest: { color: '#5CB8FF', glyph: 'P', prio: 4, label: 'Levähdysalue' },
   services: { color: '#5CB8FF', glyph: 'H', prio: 4, label: 'Huoltoalue' },
-  fuel: { color: '#B79CFF', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
+  fuel: { color: '#1E64C8', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
 };
+
+// Huoltoaseman opastemerkki (Pekan valinta 10.12.2026): sininen neliö, valkoinen reunus ja polttoainemittari.
+const FUEL_SVG =
+  '<svg class="fuel-sign" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="2.5" fill="#1E64C8" stroke="#fff" stroke-width="1.2"/><g transform="translate(1.2 .2) scale(.9)"><path d="M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z" fill="#fff"/><rect x="8.3" y="7.6" width="6" height="4" rx=".6" fill="#1E64C8"/><path d="M5 19h12.5v1.6H5z" fill="#fff"/><path d="M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+
+function drawFuel(g, s) {
+  const k = s / 24;
+  g.save();
+  g.scale(k, k);
+  g.fillStyle = '#1E64C8';
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.2;
+  g.beginPath();
+  g.roundRect(1, 1, 22, 22, 2.5);
+  g.fill();
+  g.stroke();
+  g.translate(1.2, 0.2);
+  g.scale(0.9, 0.9);
+  g.fillStyle = '#fff';
+  g.fill(new Path2D('M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z'));
+  g.fill(new Path2D('M5 19h12.5v1.6H5z'));
+  g.fillStyle = '#1E64C8';
+  g.beginPath();
+  g.roundRect(8.3, 7.6, 6, 4, 0.6);
+  g.fill();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.5;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.stroke(new Path2D('M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3'));
+  g.restore();
+}
 
 export function drawIcon(kind, px = 34) {
   const ratio = 2;
@@ -16,6 +48,10 @@ export function drawIcon(kind, px = 34) {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d');
+  if (kind === 'fuel') {
+    drawFuel(g, s);
+    return { data: g.getImageData(0, 0, s, s), ratio };
+  }
   const st = KIND_STYLE[kind];
   g.beginPath();
   g.arc(s / 2, s / 2, s / 2 - 3 * ratio, 0, Math.PI * 2);
@@ -39,6 +75,7 @@ export const CAMERA_SIGN_SVG =
 
 export function iconHtml(kind) {
   if (kind === 'camera') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
+  if (kind === 'fuel') return `<span class="kicon cam">${FUEL_SVG}</span>`;
   const st = KIND_STYLE[kind] || KIND_STYLE.disruption;
   return `<span class="kicon" style="--k:${st.color}">${st.glyph}</span>`;
 }
@@ -59,7 +96,7 @@ export const CAM_TYPES = {
 export function drawCameraSign(limit, px = 46, type = 'speed') {
   const ratio = 2;
   const w = px * ratio;
-  const h = Math.round(px * 1.3) * ratio;
+  const h = Math.round(px * 1.5) * ratio;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -68,14 +105,19 @@ export function drawCameraSign(limit, px = 46, type = 'speed') {
   const cx = w / 2;
   const cy = R + 2 * ratio;
   const tipY = h - 2 * ratio;
-  // Pisara: ympyrä + kärki, joka kaartuu sivuilta.
-  const a = Math.asin(R / (tipY - cy)); // tangenttikulma kärjestä ympyrään
+  // Karttaneulan muoto (Pekan mallikuva 10.12.2026): pyöreä pää, sivut kaartuvat pehmeästi teräväksi kärjeksi.
+  const t = 0.3; // kulma vaakatasosta, jossa sivu irtoaa ympyrästä
+  const rx = cx + R * Math.cos(t), ry = cy + R * Math.sin(t);
+  const lx = cx - R * Math.cos(t);
+  const k = (tipY - ry) * 0.62;
   g.shadowColor = 'rgba(0,0,0,0.55)';
   g.shadowBlur = 3 * ratio;
   g.shadowOffsetY = ratio;
   g.beginPath();
-  g.moveTo(cx, tipY);
-  g.arc(cx, cy, R, Math.PI / 2 + a, Math.PI / 2 - a, false);
+  g.moveTo(lx, ry);
+  g.arc(cx, cy, R, Math.PI - t, t, false);
+  g.bezierCurveTo(rx - Math.sin(t) * k, ry + Math.cos(t) * k, cx + R * 0.12, tipY - R * 0.35, cx, tipY);
+  g.bezierCurveTo(cx - R * 0.12, tipY - R * 0.35, lx + Math.sin(t) * k, ry + Math.cos(t) * k, lx, ry);
   g.closePath();
   g.fillStyle = (CAM_TYPES[type] || CAM_TYPES.speed).color;
   g.fill();
@@ -83,7 +125,7 @@ export function drawCameraSign(limit, px = 46, type = 'speed') {
   g.lineWidth = ratio;
   g.strokeStyle = 'rgba(1,18,48,0.6)';
   g.stroke();
-  const r = R * 0.84;
+  const r = R * 0.76;
   const rr = (x, y, ww, hh, rad) => {
     g.beginPath();
     g.roundRect(x, y, ww, hh, rad);
