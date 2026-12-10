@@ -65,3 +65,26 @@ test('ylinopeus ja ruudut', () => {
   const [s, w, n, e] = cellBox(c.i, c.j, 1);
   assert.ok(s < 60.005 && n > 60.005 && w < 25 && e > 25);
 });
+
+import { trainState, nearestRoadRail, parseWays as pw } from '../src/limits-pure.js';
+test('junan tunnistus: rata lähellä, tie kaukana 20 s -> junassa; tie lähellä 10 s -> pois', () => {
+  let st = null;
+  for (let t = 0; t <= 20000; t += 1000) st = trainState(st, { road: 300, rail: 5, kmh: 150, now: t });
+  assert.equal(st.on, true);
+  for (let t = 21000; t <= 31000; t += 1000) st = trainState(st, { road: 5, rail: 200, kmh: 80, now: t });
+  assert.equal(st.on, false);
+  // Tie ja rata vierekkäin: ei junaa.
+  st = null;
+  for (let t = 0; t <= 60000; t += 1000) st = trainState(st, { road: 15, rail: 10, kmh: 100, now: t });
+  assert.equal(st.on, false);
+});
+test('rautatie ja iso tie ilman rajoitusta mukana, etäisyydet', () => {
+  const ways = pw({ elements: [
+    { type: 'way', id: 1, tags: { railway: 'rail' }, geometry: [{ lat: 60, lon: 25 }, { lat: 60.01, lon: 25 }] },
+    { type: 'way', id: 2, tags: { highway: 'primary' }, geometry: [{ lat: 60, lon: 25.001 }, { lat: 60.01, lon: 25.001 }] },
+    { type: 'way', id: 3, tags: { highway: 'residential' }, geometry: [{ lat: 60, lon: 25.0005 }, { lat: 60.01, lon: 25.0005 }] },
+  ] });
+  assert.equal(ways.length, 2);
+  const r = nearestRoadRail(ways, 60.005, 25);
+  assert.ok(r.rail < 1 && r.road > 50 && r.road < 60);
+});

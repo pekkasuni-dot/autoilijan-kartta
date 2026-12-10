@@ -2,11 +2,12 @@
 // ympäriltä aina, kun auto tulee ruutuun, jonka naapurusto puuttuu. Tiet pidetään muistissa (enintään noin 30 km
 // säteellä). Myöhemmin tiedot voidaan tuoda suni-datasta valmiina (ei verkkoa ajon aikana).
 import { getJson } from './http.js';
-import { parseWays, matchLimit, cellOf, cellBox } from './limits-pure.js';
+import { parseWays, matchLimit, cellOf, cellBox, nearestRoadRail } from './limits-pure.js';
 import { log } from './log.js';
 
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const HW = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|road';
+const MAJOR = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link';
 const RETRY_MS = 60000;
 const HOLD_MS = 8000; // rajoitus pysyy näkyvissä risteyksissä ym., kun tietä ei hetkeen löydy
 
@@ -19,7 +20,8 @@ let last = null; // {limit, at}
 
 function query([s, w, n, e]) {
   const bb = [s, w, n, e].map((v) => v.toFixed(4)).join(',');
-  return `[out:json][timeout:25];way[highway~"^(${HW})$"](${bb})[~"^maxspeed"~"."];out tags geom;`;
+  // Rajoitukselliset tiet, isot tiet ilman rajoitusta ja rautatiet (junan tunnistus).
+  return `[out:json][timeout:25];(way[highway~"^(${HW})$"](${bb})[~"^maxspeed"~"."];way[highway~"^(${MAJOR})$"](${bb});way[railway=rail](${bb}););out tags geom;`;
 }
 
 async function load(lat, lon, now) {
@@ -65,3 +67,9 @@ export function limitAt({ lat, lon, heading, now = Date.now() }) {
 }
 
 export const limitsStatus = () => ({ ways: ways.size, cells: loaded.size, failing: Date.now() < failUntil });
+
+/** Lähimmän tien ja radan etäisyys, tai null, jos aluetta ei ole vielä haettu. */
+export function roadRailAt(lat, lon) {
+  if (!loaded.has(cellOf(lat, lon).key)) return null;
+  return nearestRoadRail([...ways.values()], lat, lon);
+}

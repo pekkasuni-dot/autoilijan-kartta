@@ -33,7 +33,12 @@ export function drawIcon(kind, px = 34) {
 }
 
 /** Sama merkki HTML:ään (kortit, listat). */
+// Suomen nopeusvalvontamerkki (keltainen neliö, musta kamera), Pekan toive 10.12.2026 yläpalkkiin ja listoihin.
+export const CAMERA_SIGN_SVG =
+  '<svg class="cam-sign" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="4" fill="#F5A800" stroke="#111" stroke-width="2.2"/><rect x="8" y="10" width="16" height="22" rx="2.5" fill="#111"/><circle cx="20" cy="15" r="2.2" fill="none" stroke="#F5A800" stroke-width="1.3"/><circle cx="14.5" cy="25" r="4.2" fill="#111" stroke="#F5A800" stroke-width="1.6"/><path d="M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z" fill="#111"/></svg>';
+
 export function iconHtml(kind) {
+  if (kind === 'camera') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
   const st = KIND_STYLE[kind] || KIND_STYLE.disruption;
   return `<span class="kicon" style="--k:${st.color}">${st.glyph}</span>`;
 }

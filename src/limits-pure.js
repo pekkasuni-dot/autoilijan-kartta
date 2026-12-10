@@ -77,6 +77,46 @@ export function limitOfTags(t, forward, date) {
 }
 
 const LIMIT_KEY = /^maxspeed/;
+export const MAJOR_RE = /^(motorway|trunk|primary|secondary|tertiary)(_link)?$/;
+
+/** Lähimmän tien ja rautatien etäisyys (m), enintään maxD:hen asti; muuten Infinity. */
+export function nearestRoadRail(ways, lat, lon, maxD = 80) {
+  let road = Infinity;
+  let rail = Infinity;
+  for (const w of ways) {
+    const p = w.pts;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i];
+      if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      const { d } = segInfo(lat, lon, a, b);
+      if (d > maxD) continue;
+      if (w.rail) rail = Math.min(rail, d);
+      else road = Math.min(road, d);
+    }
+  }
+  return { road, rail };
+}
+
+/**
+ * Junan tunnistus (Pekka 10.12.2026: junassa sovellus varoitti kameroista). Junassa = liikutaan yli 30 km/h,
+ * rata on alle 20 m päässä eikä tietä ole 40 m:n sisällä, 20 s yhtäjaksoisesti. Pois, kun tie on alle 20 m päässä
+ * ja rata yli 30 m päässä 10 s ajan. prev = { on, since } -> uusi tila.
+ */
+export function trainState(prev, { road, rail, kmh, now }) {
+  const st = { on: !!prev?.on, since: prev?.since ?? null };
+  const looksTrain = kmh > 30 && rail < 20 && road > 40;
+  const looksRoad = road < 20 && rail > 30;
+  if (!st.on) {
+    if (looksTrain) st.since ??= now;
+    else st.since = null;
+    if (st.since != null && now - st.since >= 20000) return { on: true, since: null };
+  } else {
+    if (looksRoad) st.since ??= now;
+    else st.since = null;
+    if (st.since != null && now - st.since >= 10000) return { on: false, since: null };
+  }
+  return st;
+}
 /** Overpassin vastaus -> [{id, oneway, tags, pts:[[lat,lon]...]}] (vain rajoituksen sisältävät). */
 export function parseWays(json) {
   const out = [];
@@ -84,9 +124,12 @@ export function parseWays(json) {
     if (e.type !== 'way' || !Array.isArray(e.geometry) || e.geometry.length < 2) continue;
     const tags = {};
     for (const [k, v] of Object.entries(e.tags || {})) if (LIMIT_KEY.test(k)) tags[k] = v;
-    if (!Object.keys(tags).length) continue;
+    const rail = e.tags?.railway === 'rail';
+    // Isot tiet ja rautatiet otetaan myös ilman rajoitusta (junan tunnistus: rata lähellä, tietä ei).
+    if (!Object.keys(tags).length && !rail && !MAJOR_RE.test(e.tags?.highway || '')) continue;
     out.push({
       id: e.id,
+      rail,
       oneway: e.tags?.oneway === 'yes' || e.tags?.junction === 'roundabout' || /^motorway/.test(e.tags?.highway || ''),
       tags,
       pts: e.geometry.map((g) => [g.lat, g.lon]),
@@ -118,6 +161,7 @@ export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MA
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], b = p[i];
       if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      if (w.rail) break;
       const s = segInfo(lat, lon, a, b);
       if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
       const fwd = angleDiff(s.brg, heading) <= MATCH_DEG;

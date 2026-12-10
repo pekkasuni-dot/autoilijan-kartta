@@ -17,8 +17,8 @@ import { createAlerts, trackHeading, pushTrack, aheadOf, showDist, KINDS, LIST_M
 import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
-import { limitAt, limitsStatus } from './limits.js';
-import { overspeed, isWinter } from './limits-pure.js';
+import { limitAt, limitsStatus, roadRailAt } from './limits.js';
+import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
@@ -281,6 +281,7 @@ function onLocation(loc, err) {
   // Tien nopeusrajoitus ja ylinopeuden äänimerkki.
   const kmh = Math.round((r.speed ?? 0) * 3.6);
   updateLimit({ lat: loc.latitude, lon: loc.longitude, heading: r.heading, kmh, now });
+  updateTrain({ lat, lon, kmh, now });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
@@ -352,6 +353,19 @@ function onLocation(loc, err) {
 
 // ---------- Nopeusrajoitus ----------
 const BEEP_REPEAT_MS = 15000;
+// Junassa ei varoiteta (Pekka 10.12.2026). Tunnistus OSM:n teistä ja radoista (limits-pure.js trainState).
+function updateTrain({ lat, lon, kmh, now }) {
+  const rr = roadRailAt(lat, lon);
+  if (!rr) return;
+  const st = trainState(S.trainSt, { ...rr, kmh, now });
+  if (st.on !== !!S.trainSt?.on) {
+    log('train', { on: st.on, road: Math.round(Math.min(rr.road, 999)), rail: Math.round(Math.min(rr.rail, 999)), kmh });
+    flash(st.on ? 'Näyttää siltä, että olet junassa. Varoitukset ovat tauolla.' : 'Olet taas tiellä. Varoitukset jatkuvat.');
+  }
+  S.trainSt = st;
+  S.train = st.on;
+}
+
 function updateLimit({ lat, lon, heading, kmh, now }) {
   const limit = heading != null || S.roadLimit != null ? limitAt({ lat, lon, heading, now }) : null;
   if (limit !== S.roadLimit) log('limit', { limit, kmh });
@@ -359,7 +373,7 @@ function updateLimit({ lat, lon, heading, kmh, now }) {
   const over = overspeed(S.over, kmh, limit, prefs.margin);
   if (over && !S.over) log('over', { kmh, limit, margin: prefs.margin });
   S.over = over;
-  if (over && prefs.sound && prefs.limitBeep && now - S.lastBeep > BEEP_REPEAT_MS) {
+  if (over && !S.train && prefs.sound && prefs.limitBeep && now - S.lastBeep > BEEP_REPEAT_MS) {
     S.lastBeep = now;
     Koe.beep({ reason: `${kmh}/${limit}` }).catch((e) => log('err', { where: 'beep', msg: String(e) }));
   }
@@ -404,6 +418,7 @@ function applyKeepAwake() {
 }
 
 function announce(text, item, d, id, { quiet = false } = {}) {
+  if (S.train) return log('train-skip', { id: String(id) });
   if (prefs.sound && !quiet) {
     const t0 = Date.now();
     Koe.speak({ text, by: 'js', cam: String(id) })
@@ -462,7 +477,14 @@ function renderNext() {
   if (!isDriving()) {
     $('nextIcon').innerHTML = '';
     $('nextTitle').textContent = 'Ajo ei ole käynnissä';
-    $('nextSub').textContent = 'Aloita valikosta (☰)';
+    $('nextSub').textContent = 'Alkaa, kun lähdet ajamaan';
+    $('nextDist').textContent = '';
+    return;
+  }
+  if (S.train) {
+    $('nextIcon').innerHTML = '';
+    $('nextTitle').textContent = 'Junassa?';
+    $('nextSub').textContent = 'Varoitukset tauolla';
     $('nextDist').textContent = '';
     return;
   }
@@ -474,9 +496,11 @@ function renderNext() {
     return;
   }
   $('nextIcon').innerHTML = iconHtml(it.kind);
-  $('nextTitle').textContent = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Kamera') : it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel';
-  $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? (it.limit ? `Rajoitus ${it.limit}` : '') : place ? '' : it.title].filter(Boolean).join(' · ');
+  // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
+  if (it.kind === 'camera' && it.limit) $('nextSub').innerHTML = `<span class="mini-sign">${it.limit}</span>valvoo${roadTxt(it) ? ` · ${esc(roadTxt(it))}` : ''}`;
+  else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
 }
 
