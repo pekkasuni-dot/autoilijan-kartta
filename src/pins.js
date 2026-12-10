@@ -173,19 +173,41 @@ const GLYPH = {
     g.fill(new Path2D('M0 -12 12 9H-12Z'));
     text(g, '!', 13, PIN_COLORS.disruption, 2.5, 900);
   },
+  // Ruuhka: liikennemerkin A8 kolme autoa ilman kolmiota (Pekan mallikuva 10.12.). Koordinaatit mallikuvasta.
   jam(g) {
-    g.fillStyle = '#fff';
-    for (const x of [-12, 2]) {
-      g.beginPath();
-      g.roundRect(x, -4, 10, 7, 2);
-      g.fill();
-    }
-    for (const x of [-9.5, -4.5, 4.5, 9.5]) {
-      g.beginPath();
-      g.arc(x, 4, 2, 0, Math.PI * 2);
-      g.fill();
-    }
+    g.save();
+    g.scale(0.074, 0.074);
+    g.translate(-616, -1134);
+    const bg = PIN_COLORS.jam;
+    const car = (x, y, k, fill) => {
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      const cabin = new Path2D('M43 0H188L218 65H18Z');
+      const body = new Path2D();
+      body.roundRect(0, 60, 243, 82, 18);
+      body.roundRect(15, 130, 33, 52, 6);
+      body.roundRect(195, 130, 33, 52, 6);
+      if (fill === bg) {
+        g.lineWidth = 26;
+        g.lineJoin = 'round';
+        g.strokeStyle = bg;
+        g.stroke(cabin);
+        g.stroke(body);
+      }
+      g.fillStyle = fill === bg ? '#fff' : fill;
+      g.fill(cabin);
+      g.fill(body);
+      g.fillStyle = bg;
+      g.fill(new Path2D('M55 16H176L199 60H32Z'));
+      g.restore();
+    };
+    car(433, 958, 0.67, bg);
+    car(490, 1040, 0.78, bg);
+    car(557, 1125, 1, bg);
+    g.restore();
   },
+
   // Tietyö: lapioiva mies ilman kolmiota (Pekan mallikuva, suomalainen merkki A11). Koordinaatit mallikuvasta.
   roadwork(g) {
     g.save();
