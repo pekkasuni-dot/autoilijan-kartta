@@ -105,7 +105,15 @@ const GLYPH = {
     g.restore();
   },
   // Levähdysalue: pöytä ja penkit (piknik), huoltoalue: kahvikuppi ja polttoaine-tippa.
-  rest: (g) => text(g, 'P', 24, '#fff', 1.5, 800), // Pekka 10.12.: P takaisin
+  // Virallisen P-merkin mittasuhteet (Pekan mallikuva): leveys/korkeus 0,77, varsi 0,28 leveydestä,
+  // kupu 63 % korkeudesta, kuvun paksuus noin 17 % korkeudesta.
+  rest(g) {
+    const h = 22, w = 16.9, x0 = -w / 2 - 0.4, top = -h / 2, stem = 4.7, bh = 13.9, t = 3.6;
+    const R = bh / 2, r = R - t, xr = x0 + w - R;
+    g.fillStyle = '#fff';
+    g.fill(new Path2D(`M${x0} ${top}H${xr}A${R} ${R} 0 0 1 ${xr} ${top + bh}H${x0 + stem}V${top + h}H${x0}Z` +
+      `M${x0 + stem} ${top + t}H${xr}A${r} ${r} 0 0 1 ${xr} ${top + bh - t}H${x0 + stem}Z`), 'evenodd');
+  },
   services(g) {
     g.fillStyle = '#fff';
     g.beginPath();
