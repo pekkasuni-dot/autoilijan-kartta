@@ -87,7 +87,8 @@ const GLYPH = {
   },
   fuel(g) {
     g.save();
-    g.translate(-12, -12);
+    g.scale(1.4, 1.4); // Pekka 10.12.: liian pieni ja ei keskellä -> isompi, pumppu+letku keskitetty
+    g.translate(-13.1, -13.05);
     g.fillStyle = '#fff';
     g.fill(new Path2D('M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z'));
     g.fill(new Path2D('M5 19h12.5v1.6H5z'));
@@ -129,6 +130,36 @@ const GLYPH = {
     g.stroke();
     g.fillRect(-13, 10, 15, 2);
     g.fill(new Path2D('M9 -12c0 0 -4.5 5.2 -4.5 8a4.5 4.5 0 0 0 9 0c0 -2.8 -4.5 -8 -4.5 -8z'));
+  },
+  // Suomalainen nopeusvalvontamerkki (keltainen neliö, musta kamera), sama kuin yläpalkissa (CAMERA_SIGN_SVG).
+  camSign(g) {
+    g.save();
+    g.scale(0.72, 0.72);
+    g.translate(-20, -20);
+    g.fillStyle = '#F5A800';
+    g.strokeStyle = '#111';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.roundRect(1.5, 1.5, 37, 37, 4);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#111';
+    g.beginPath();
+    g.roundRect(8, 10, 16, 22, 2.5);
+    g.fill();
+    g.strokeStyle = '#F5A800';
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.arc(20, 15, 2.2, 0, Math.PI * 2);
+    g.stroke();
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.arc(14.5, 25, 4.2, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#111';
+    g.fill(new Path2D('M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z'));
+    g.restore();
   },
   accident: (g) => text(g, '!', 23, '#fff', 1, 900),
   disruption(g) {
@@ -172,6 +203,6 @@ export function drawCameraPin(limit, type = 'speed', px = 40) {
   const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px);
   if (type === 'signal') GLYPH.signal(b.g);
   else if (limit) sign(b.g, limit);
-  else GLYPH.camera(b.g);
+  else GLYPH.camSign(b.g); // Pekka 10.12.: raja ei tiedossa -> suomalainen kameramerkki
   return done(b);
 }
