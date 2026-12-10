@@ -5,7 +5,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { KIND_STYLE, drawIcon, drawCameraSign } from './icons.js';
+import { KIND_STYLE } from './icons.js';
+import { drawPin, drawCameraPin } from './pins.js';
 import { bigZoom } from './declutter-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
@@ -245,7 +246,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
 
   ready.then(() => {
     for (const kind of Object.keys(KIND_STYLE)) {
-      const img = drawIcon(kind);
+      const img = drawPin(kind);
       map.addImage(`k-${kind}`, img.data, { pixelRatio: img.ratio });
     }
     map.addSource('items', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' });
@@ -294,7 +295,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         // Pisaran kärki kameran kohtaan.
-        'icon-anchor': ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['any', ['has', 'limit'], ['has', 'ctype']]], 'bottom', 'center'],
+        'icon-anchor': 'bottom', // merkin kärki kohteen paikkaan
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
@@ -304,7 +305,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     map.on('styleimagemissing', (e) => {
       const m = /^cam-(?:(signal|user)-)?(\d+)$/.exec(e.id);
       if (!m || map.hasImage(e.id)) return;
-      const img = drawCameraSign(Number(m[2]), 46, m[1] || 'speed');
+      const img = drawCameraPin(Number(m[2]), m[1] || 'speed');
       map.addImage(e.id, img.data, { pixelRatio: img.ratio });
     });
     // Vain isot kuvakkeet ovat napautettavia; pallosta napautus zoomaa lähemmäs.

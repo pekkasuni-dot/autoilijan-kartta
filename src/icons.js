@@ -1,12 +1,12 @@
 // Karttamerkit lajeittain (canvasilla piirretyt, sovelluksen omat; suni-ui ei sisällä karttamerkkejä).
 export const KIND_STYLE = {
   camera: { color: '#FEB70C', glyph: '📷', prio: 0, label: 'Nopeuskamera' },
-  accident: { color: '#FF6B7A', glyph: '💥', prio: 1, label: 'Onnettomuus' },
-  disruption: { color: '#FF9F43', glyph: '⚠️', prio: 1, label: 'Liikennehäiriö' },
-  jam: { color: '#FF4D6D', glyph: '🚗', prio: 2, label: 'Ruuhka' },
-  roadwork: { color: '#FFD166', glyph: '🚧', prio: 3, label: 'Tietyö' },
-  rest: { color: '#5CB8FF', glyph: 'P', prio: 4, label: 'Levähdysalue' },
-  services: { color: '#5CB8FF', glyph: 'H', prio: 4, label: 'Huoltoalue' },
+  accident: { color: '#E8304A', glyph: '💥', prio: 1, label: 'Onnettomuus' },
+  disruption: { color: '#FF8C2B', glyph: '⚠️', prio: 1, label: 'Liikennehäiriö' },
+  jam: { color: '#D8435E', glyph: '🚗', prio: 2, label: 'Ruuhka' },
+  roadwork: { color: '#FFC23D', glyph: '🚧', prio: 3, label: 'Tietyö' },
+  rest: { color: '#2E7DD7', glyph: 'P', prio: 4, label: 'Levähdysalue' },
+  services: { color: '#2E7DD7', glyph: 'H', prio: 4, label: 'Huoltoalue' },
   fuel: { color: '#1E64C8', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
 };
 

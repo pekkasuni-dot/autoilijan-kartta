@@ -1,0 +1,142 @@
+// Karttamerkit Google Mapsin tapaan (Pekan mallikuva 10.12.2026): värillinen kiekko, valkoinen reuna ja pieni kärki
+// alhaalla. Kärki osoittaa kohteen paikkaan (icon-anchor bottom). Piirretään canvasille 56 x 66 -yksikön ruudukossa.
+const W = 56;
+const H = 66;
+export const PIN_COLORS = {
+  speed: '#FEB70C',
+  signal: '#14B39A',
+  user: '#E8304A',
+  fuel: '#1E64C8',
+  rest: '#2E7DD7',
+  services: '#2E7DD7',
+  accident: '#E8304A',
+  disruption: '#FF8C2B',
+  jam: '#D8435E',
+  roadwork: '#FFC23D',
+};
+
+function base(color, px) {
+  const ratio = 2;
+  const k = (px / W) * ratio;
+  const c = document.createElement('canvas');
+  c.width = Math.round(W * k);
+  c.height = Math.round(H * k);
+  const g = c.getContext('2d');
+  g.scale(k, k);
+  g.shadowColor = 'rgba(0,0,0,0.55)';
+  g.shadowBlur = 3;
+  g.shadowOffsetY = 1.5;
+  g.fillStyle = '#fff';
+  g.fill(new Path2D('M28 64 21 53.2A24 24 0 1 1 35 53.2Z'));
+  g.shadowColor = 'transparent';
+  g.beginPath();
+  g.arc(28, 29, 21, 0, Math.PI * 2);
+  g.fillStyle = color;
+  g.fill();
+  g.translate(28, 29);
+  return { c, g, ratio };
+}
+const done = ({ c, g, ratio }) => ({ data: g.getImageData(0, 0, c.width, c.height), ratio });
+
+function text(g, t, size, color, y = 0, weight = 800) {
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `${weight} ${size}px -apple-system, system-ui, sans-serif`;
+  g.fillText(t, 0, y);
+}
+function sign(g, n) {
+  g.beginPath();
+  g.arc(0, 0, 15.5, 0, Math.PI * 2);
+  g.fillStyle = '#E3001B';
+  g.fill();
+  g.beginPath();
+  g.arc(0, 0, 11.3, 0, Math.PI * 2);
+  g.fillStyle = '#fff';
+  g.fill();
+  text(g, String(n), n > 99 ? 11 : 14, '#000', 1, 700);
+}
+const GLYPH = {
+  camera(g) {
+    g.fillStyle = '#111';
+    g.beginPath();
+    g.roundRect(-11, -7, 15, 14, 2.5);
+    g.fill();
+    g.fill(new Path2D('M5 -3l7 -4v14l-7 -4z'));
+  },
+  signal(g) {
+    g.fillStyle = '#0B1630';
+    g.beginPath();
+    g.roundRect(-6, -13, 12, 26, 3.5);
+    g.fill();
+    for (const [y, col] of [[-7.5, '#FF3B3B'], [0, '#FFC400'], [7.5, '#2BD66B']]) {
+      g.beginPath();
+      g.arc(0, y, 3.4, 0, Math.PI * 2);
+      g.fillStyle = col;
+      g.fill();
+    }
+  },
+  fuel(g) {
+    g.save();
+    g.translate(-12, -12);
+    g.fillStyle = '#fff';
+    g.fill(new Path2D('M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z'));
+    g.fill(new Path2D('M5 19h12.5v1.6H5z'));
+    g.fillStyle = PIN_COLORS.fuel;
+    g.beginPath();
+    g.roundRect(8.3, 7.6, 6, 4, 0.6);
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 1.5;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.stroke(new Path2D('M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3'));
+    g.restore();
+  },
+  rest: (g) => text(g, 'P', 20, '#fff', 1),
+  services: (g) => text(g, 'H', 20, '#fff', 1),
+  accident: (g) => text(g, '!', 23, '#fff', 1, 900),
+  disruption(g) {
+    g.fillStyle = '#fff';
+    g.fill(new Path2D('M0 -12 12 9H-12Z'));
+    text(g, '!', 13, PIN_COLORS.disruption, 2.5, 900);
+  },
+  jam(g) {
+    g.fillStyle = '#fff';
+    for (const x of [-12, 2]) {
+      g.beginPath();
+      g.roundRect(x, -4, 10, 7, 2);
+      g.fill();
+    }
+    for (const x of [-9.5, -4.5, 4.5, 9.5]) {
+      g.beginPath();
+      g.arc(x, 4, 2, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  roadwork(g) {
+    g.fillStyle = '#111';
+    g.beginPath();
+    g.arc(2, -9, 2.6, 0, Math.PI * 2);
+    g.fill();
+    g.fill(new Path2D('M-1 -5l6 2-2 8 5 6-2.5 1.5-5.5-6-3 5-2.5-1 3.5-8z'));
+    g.fillRect(-11, 10, 14, 2);
+  },
+};
+
+/** Kohteen merkki lajin mukaan (accident, jam, rest, fuel, ...). */
+export function drawPin(kind, px = 40) {
+  if (kind === 'camera') return drawCameraPin(0, 'speed', px);
+  const b = base(PIN_COLORS[kind] || PIN_COLORS.disruption, px);
+  (GLYPH[kind] || GLYPH.disruption)(b.g);
+  return done(b);
+}
+
+/** Kameran merkki: type speed | signal | user; limit 0 = ei tiedossa. */
+export function drawCameraPin(limit, type = 'speed', px = 40) {
+  const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px);
+  if (type === 'signal') GLYPH.signal(b.g);
+  else if (limit) sign(b.g, limit);
+  else GLYPH.camera(b.g);
+  return done(b);
+}
