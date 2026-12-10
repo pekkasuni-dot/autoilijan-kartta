@@ -42,6 +42,7 @@ function base(color, px) {
   g.fillStyle = color;
   g.fill();
   g.translate(28, cy);
+  g.scale(1.18, 1.18); // kuviot isommiksi (Pekka 10.12.: "aavistuksen isompia")
   return { c, g, ratio };
 }
 const done = ({ c, g, ratio }) => ({ data: g.getImageData(0, 0, c.width, c.height), ratio });
@@ -101,8 +102,34 @@ const GLYPH = {
     g.stroke(new Path2D('M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3'));
     g.restore();
   },
-  rest: (g) => text(g, 'P', 20, '#fff', 1),
-  services: (g) => text(g, 'H', 20, '#fff', 1),
+  // Levähdysalue: pöytä ja penkit (piknik), huoltoalue: kahvikuppi ja polttoaine-tippa.
+  rest(g) {
+    g.fillStyle = '#fff';
+    g.fillRect(-11, -6, 22, 3.2);
+    g.fillRect(-13, 1, 26, 2.6);
+    g.save();
+    g.lineWidth = 2.4;
+    g.strokeStyle = '#fff';
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-6, -3); g.lineTo(-10, 11);
+    g.moveTo(6, -3); g.lineTo(10, 11);
+    g.stroke();
+    g.restore();
+  },
+  services(g) {
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.roundRect(-12, -5, 13, 13, [0, 0, 4, 4]);
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(2, 1.5, 3.2, -Math.PI / 2, Math.PI / 2);
+    g.stroke();
+    g.fillRect(-13, 10, 15, 2);
+    g.fill(new Path2D('M9 -12c0 0 -4.5 5.2 -4.5 8a4.5 4.5 0 0 0 9 0c0 -2.8 -4.5 -8 -4.5 -8z'));
+  },
   accident: (g) => text(g, '!', 23, '#fff', 1, 900),
   disruption(g) {
     g.fillStyle = '#fff';
