@@ -483,7 +483,7 @@ function renderNext() {
   }
   if (S.train) {
     $('nextIcon').innerHTML = '';
-    $('nextTitle').textContent = 'Odotetaan tietä';
+    $('nextTitle').textContent = 'Etsitään tietä…';
     $('nextSub').textContent = 'Varoitukset tauolla';
     $('nextDist').textContent = '';
     return;
