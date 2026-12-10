@@ -105,14 +105,16 @@ const GLYPH = {
     g.restore();
   },
   // Levähdysalue: pöytä ja penkit (piknik), huoltoalue: kahvikuppi ja polttoaine-tippa.
-  // Virallisen P-merkin mittasuhteet (Pekan mallikuva): leveys/korkeus 0,77, varsi 0,28 leveydestä,
-  // kupu 63 % korkeudesta, kuvun paksuus noin 17 % korkeudesta.
+  // Virallisen P-merkin mittasuhteet, mitattu Pekan mallikuvasta pikseleittäin (10.12.): leveys/korkeus 0,77,
+  // varsi 25 % leveydestä, kupu 61 % korkeudesta, kuvun ylä- ja alaosa 15 % korkeudesta, oikea kylki paksumpi (20 %).
+  // Keskitetty ääriviivojen mukaan kiekon keskelle.
   rest(g) {
-    const h = 22, w = 16.9, x0 = -w / 2 - 0.4, top = -h / 2, stem = 4.7, bh = 13.9, t = 3.6;
-    const R = bh / 2, r = R - t, xr = x0 + w - R;
+    const k = 22 / 319, X = (v) => (v - 370) * k - 245 * k / 2, Y = (v) => (v - 989) * k - 11;
+    const R = 97.5 * k, r = 48 * k;
     g.fillStyle = '#fff';
-    g.fill(new Path2D(`M${x0} ${top}H${xr}A${R} ${R} 0 0 1 ${xr} ${top + bh}H${x0 + stem}V${top + h}H${x0}Z` +
-      `M${x0 + stem} ${top + t}H${xr}A${r} ${r} 0 0 1 ${xr} ${top + bh - t}H${x0 + stem}Z`), 'evenodd');
+    g.fill(new Path2D(
+      `M${X(370)} ${Y(989)}H${X(517)}A${R} ${R} 0 0 1 ${X(517)} ${Y(1184)}H${X(431)}V${Y(1308)}H${X(370)}Z` +
+      `M${X(431)} ${Y(1039)}H${X(501)}A${r} ${r} 0 0 1 ${X(501)} ${Y(1135)}H${X(431)}Z`), 'evenodd');
   },
   services(g) {
     g.fillStyle = '#fff';
