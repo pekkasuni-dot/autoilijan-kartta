@@ -617,7 +617,6 @@ function renderDetails(key) {
   const RESTR = { speed_limit: 'nopeusrajoitus', speed_limit_length: 'rajoitusosuus', lane_closed: 'kaista suljettu', road_closed: 'tie suljettu', traffic_lights: 'liikennevalot', single_alternate_line_traffic: 'vuorottainen liikenne', narrow_lane: 'kapea kaista', weight_limit: 'painorajoitus', height_limit: 'korkeusrajoitus', width_limit: 'leveysrajoitus' };
   const restrFi = (r) => RESTR[String(r).toLowerCase().replace(/ /g, '_')] || String(r).toLowerCase().replace(/_/g, ' ');
   const when = it.start || it.end ? `${fmt(it.start)}${it.end ? ` – ${fmt(it.end)}` : ''}` : '';
-  const src = it.source === 'OpenStreetMap' ? '© OpenStreetMap contributors' : FI_ATTR;
   openSheet(
     'details',
     KIND_STYLE[it.kind]?.label || 'Kohde',
@@ -625,8 +624,9 @@ function renderDetails(key) {
      ${it.text ? `<p class="text">${esc(it.text)}</p>` : ''}
      ${when ? `<p class="hint">Voimassa: ${esc(when)}</p>` : ''}
      ${(it.info?.phases || []).map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(fmt(ph.from && Date.parse(ph.from + 'Z')))}${ph.to ? ` – ${esc(fmt(Date.parse(ph.to + 'Z')))}` : ''}${ph.restr.length ? ` · ${esc(ph.restr.map(restrFi).join(', '))}` : ''}</p>`).join('')}
-     <p class="hint">${esc(src)}</p>`,
-    { back: !!sheetMode },
+`,
+    // Pekka 11.12.: ei takaisin-nappia kohteesta toiseen; lähteet vain Valikko > Tietoja ja lähteet.
+    { back: sheetMode === 'ahead' },
   );
 }
 
@@ -677,7 +677,7 @@ function menuTabHtml(tab) {
     );
   if (tab === 'map')
     return grp('Kartta', pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat'));
-  return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja') + navRow('dev', 'Kehittäjä'));
+  return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja ja lähteet') + navRow('dev', 'Kehittäjä'));
 }
 
 function renderMenu(force) {
@@ -735,7 +735,7 @@ function choosePick(id, v) {
 function renderAbout() {
   openSheet(
     'about',
-    'Tietoja',
+    'Tietoja ja lähteet',
     `<p class="text">Autokartta kertoo äänellä edessä olevista nopeuskameroista, onnettomuuksista, häiriöistä, ruuhkista, tietöistä ja levähdysalueista Suomessa.</p>
      <h3>Lähteet</h3>
      <p class="hint">${esc(FI_ATTR)}. Liikennetiedotteet, tietyöt ja LAM-mittaukset (ruuhka = keskinopeus alle puolet tavallisesta).</p>
