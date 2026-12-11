@@ -165,3 +165,24 @@ b.accent { color: var(--accent); }
 .big.gb-press, .btn.gb-press { transform: scale(1.05); transition: transform var(--press-in, .13s) var(--press-in-ease, ease-out); }
 .big:active { transform: none; }
 .big.gb-press:active { transform: scale(1.05); }
+
+/* Kohteen tietoikkuna (Pekan hyväksymä rakenne 11.12.): otsikko, tärkein tieto, laput, taulukko, piilotettu tiedote. */
+.dt-head { display: flex; align-items: center; gap: 12px; margin-top: -6px; }
+.dt-head .kicon { width: 44px; height: 44px; }
+.dt-head b { display: block; font-size: 19px; line-height: 1.25; }
+.dt-head small { display: block; color: var(--ink-muted); font-size: 14px; margin-top: 2px; }
+.dt-key { margin: 16px 0 2px; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.dt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.dt-chip { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 194, 61, 0.16); color: #ffd27a; }
+.dt-chip.k-rest, .dt-chip.k-services, .dt-chip.k-fuel { background: rgba(46, 125, 215, 0.22); color: #9cc4f5; }
+.dt-chip.k-accident, .dt-chip.k-jam { background: rgba(232, 48, 74, 0.18); color: #ff9aa8; }
+.dt-chip.k-disruption { background: rgba(255, 140, 43, 0.18); color: #ffb877; }
+.dt-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; }
+.dt-table td { padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); vertical-align: top; line-height: 1.35; }
+.dt-table td:first-child { color: var(--ink-muted); width: 38%; padding-right: 10px; }
+.dt-more { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 11px; }
+.dt-more summary { color: #9cc4f5; font-size: 15px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+.dt-more summary::-webkit-details-marker { display: none; }
+.dt-more summary::after { content: '›'; transition: transform 0.2s; }
+.dt-more[open] summary::after { transform: rotate(90deg); }
+.dt-more .text { margin-top: 10px; }

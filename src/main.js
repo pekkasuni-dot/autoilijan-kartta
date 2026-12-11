@@ -22,6 +22,7 @@ import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
+import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
 
@@ -166,6 +167,8 @@ function setCameras(all) {
     bearing: c.dir ?? null,
     limit: camLimit(c),
     camType: c.user ? 'user' : c.type === 'signal' ? 'signal' : 'speed',
+    summer: c.limit ?? null,
+    winter: c.winter ?? null,
     title: c.user ? 'Ilmoitettu kamera (oma merkintä)' : c.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera',
     user: !!c.user,
     text: camLimit(c) ? `Rajoitus ${camLimit(c)} km/h${c.winter != null ? ` (kesällä ${c.limit}, talvella ${c.winter})` : ''}` : '',
@@ -612,19 +615,18 @@ function renderDetails(key) {
   const it = all.find((x) => x.key === key);
   if (!it) return;
   const d = S.lastAhead.find((x) => x.item.key === key)?.d;
-  // Vuosi näkyviin, jos se ei ole tämä vuosi (Pekka 11.12.: monivuotinen tietyö näytti päättyneeltä "30.11.").
-  const fmt = (t) => (t ? new Date(t).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' }) : '');
-  const RESTR = { speed_limit: 'nopeusrajoitus', speed_limit_length: 'rajoitusosuus', lane_closed: 'kaista suljettu', road_closed: 'tie suljettu', traffic_lights: 'liikennevalot', single_alternate_line_traffic: 'vuorottainen liikenne', narrow_lane: 'kapea kaista', weight_limit: 'painorajoitus', height_limit: 'korkeusrajoitus', width_limit: 'leveysrajoitus' };
-  const restrFi = (r) => RESTR[String(r).toLowerCase().replace(/ /g, '_')] || String(r).toLowerCase().replace(/_/g, ' ');
-  const when = it.start || it.end ? `${fmt(it.start)}${it.end ? ` – ${fmt(it.end)}` : ''}` : '';
+  const m = detailModel(it, { distTxt: d != null ? showDist(d) : '' });
+  const phases = (m.more?.phases || [])
+    .map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(rangeFi(ph.from && Date.parse(ph.from + 'Z'), ph.to && Date.parse(ph.to + 'Z')))}</p>`)
+    .join('');
   openSheet(
     'details',
-    KIND_STYLE[it.kind]?.label || 'Kohde',
-    `<div class="row">${iconHtml(it.kind)}<div class="grow"><b>${esc(it.title)}</b><small>${esc([it.road ? `Tie ${it.road}` : '', d != null ? `${showDist(d)} edessä` : ''].filter(Boolean).join(' · '))}</small></div></div>
-     ${it.text ? `<p class="text">${esc(it.text)}</p>` : ''}
-     ${when ? `<p class="hint">Voimassa: ${esc(when)}</p>` : ''}
-     ${(it.info?.phases || []).map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(fmt(ph.from && Date.parse(ph.from + 'Z')))}${ph.to ? ` – ${esc(fmt(Date.parse(ph.to + 'Z')))}` : ''}${ph.restr.length ? ` · ${esc(ph.restr.map(restrFi).join(', '))}` : ''}</p>`).join('')}
-`,
+    '',
+    `<div class="dt-head">${iconHtml(it.kind)}<div class="grow"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div></div>
+     ${m.key ? `<p class="dt-key">${esc(m.key)}</p>` : ''}
+     ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}
+     ${m.rows.length ? `<table class="dt-table">${m.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
+     ${m.more ? `<details class="dt-more"><summary>Alkuperäinen tiedote${phases ? ' ja työvaiheet' : ''}</summary>${m.more.text ? `<p class="text">${esc(m.more.text)}</p>` : ''}${phases}</details>` : ''}`,
     // Pekka 11.12.: ei takaisin-nappia kohteesta toiseen; lähteet vain Valikko > Tietoja ja lähteet.
     { back: sheetMode === 'ahead' },
   );
@@ -929,6 +931,7 @@ async function boot() {
   });
   setFollowBtn(true);
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);

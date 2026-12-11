@@ -188,9 +188,23 @@ export function parseMessages(fc, now = Date.now(), skipped = {}) {
       source: 'Fintraffic',
       // Lokia varten (koeajo 9.12.2026: tyhjät tietyöt): tiedotteen ja vaiheiden voimassaolo, työajat, haitat.
       info: kind === 'roadwork' ? roadworkInfo(p, a) : undefined,
+      detail: detailOf(a, now),
     });
   }
   return out;
+}
+
+// Tietoikkunan rakenteiset kentät (details-pure.js): paikkakuvaus, ominaisuudet (esim. nopeusrajoitus 50 km/h),
+// voimassa olevien työvaiheiden rajoitustyypit ja työajat.
+function detailOf(a, now) {
+  const phases = (Array.isArray(a?.roadWorkPhases) ? a.roadWorkPhases : []).filter((ph) => activeAt(ph?.timeAndDuration, now));
+  return {
+    desc: typeof a?.location?.description === 'string' ? a.location.description : '',
+    feats: (a?.features || []).map((f) => ({ name: String(f?.name || ''), q: f?.quantity ?? null, unit: f?.unit || '' })).filter((f) => f.name),
+    restr: [...new Set(phases.flatMap((ph) => (ph?.restrictions || []).map((r) => r?.type).filter(Boolean)))],
+    hours: phases.flatMap((ph) => (Array.isArray(ph?.workingHours) ? ph.workingHours : [])),
+    extra: [a?.comment, a?.additionalInformation].filter((x) => typeof x === 'string' && x.trim()).join('\n'),
+  };
 }
 
 function roadworkInfo(p, a) {
