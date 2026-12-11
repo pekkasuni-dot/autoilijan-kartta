@@ -17,6 +17,8 @@ import { createAlerts, trackHeading, pushTrack, aheadOf, showDist, KINDS, LIST_M
 import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
+import { weatherAt } from './weather-pure.js';
+import { A13_PATH, A13_CX, A13_CY } from './a13.js';
 import { limitAt, limitsStatus, roadRailAt } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
@@ -146,7 +148,8 @@ export const isStopped = () => !isDriving() || !S.lastLoc || (S.lastLoc.speedEst
 
 function setAllItems() {
   const rest = S.places.filter((p) => shownKind(p.kind));
-  alerts.setItems([...rest, ...S.live]);
+  // Sääalueet eivät ole pistevaroituksia (ei puhetta); ne näkyvät kartalla ja ajossa vaaramerkkinä (updateHazard).
+  alerts.setItems([...rest, ...S.live.filter((x) => x.kind !== 'weather')]);
   mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
 }
 
@@ -349,6 +352,7 @@ function onLocation(loc, err) {
 
   mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
   renderSpeedo(kmh);
+  updateHazard(lat, lon);
   mapView?.setHeading(hd);
   renderNext();
   if (sheetMode === 'ahead') renderAhead();
@@ -380,6 +384,24 @@ function updateLimit({ lat, lon, heading, kmh, now }) {
     Koe.beep({ reason: `${kmh}/${limit}` }).catch((e) => log('err', { where: 'beep', msg: String(e) }));
   }
   if (!over) S.lastBeep = 0; // uusi ylitys piippaa heti
+}
+
+// ---------- Vaaramerkki ruudulla (Pekka 11.12.) ----------
+// Ajettaessa Ilmatieteen laitoksen huonon ajokelin alueella nopeusmittarin yläpuolella näkyy Liukas ajorata
+// -varoitusmerkki. Napautus avaa varoituksen tiedot. Alueelle tultaessa lyhyt ilmoitus syineen.
+const HAZARD_SVG = `<svg viewBox="0 0 100 88" aria-hidden="true"><path d="M50 7 L94 82 L6 82 Z" fill="#FFD200" stroke="#E30613" stroke-width="10" stroke-linejoin="round"/><path transform="translate(50 63) scale(.083) translate(${-A13_CX} ${-A13_CY})" d="${A13_PATH}" fill="#111" fill-rule="evenodd"/></svg>`;
+function updateHazard(lat, lon) {
+  const w = isDriving() && lat != null ? weatherAt(S.live, lat, lon) : null;
+  const key = w?.key || null;
+  if (key !== (S.hazard?.key || null)) {
+    if (w) log('weather-in', { key: w.key, level: w.level, causes: w.causes.join(',') });
+    else if (S.hazard) log('weather-out', { key: S.hazard.key });
+    if (w && !document.hidden) flash(w.summary, 6000);
+  }
+  S.hazard = w;
+  const el = $('hazard');
+  el.hidden = !w;
+  if (w) el.setAttribute('aria-label', w.summary);
 }
 
 function renderSpeedo(kmh) {
@@ -516,6 +538,7 @@ export function render() {
   renderSound();
   renderNext();
   renderSpeedo();
+  updateHazard();
   if (sheetMode === 'menu') renderMenu();
 }
 
@@ -741,10 +764,11 @@ function renderAbout() {
     `<p class="text">Autokartta kertoo äänellä edessä olevista nopeuskameroista, onnettomuuksista, häiriöistä, ruuhkista, tietöistä ja levähdysalueista Suomessa.</p>
      <h3>Lähteet</h3>
      <p class="hint">${esc(FI_ATTR)}. Liikennetiedotteet, tietyöt ja LAM-mittaukset (ruuhka = keskinopeus alle puolet tavallisesta).</p>
+     <p class="hint">Ilmatieteen laitos (CC BY 4.0): liikennesäävaroitukset (huono ajokeli).</p>
      <p class="hint">© OpenStreetMap contributors (ODbL): nopeuskamerat, levähdys- ja huoltoalueet sekä pohjakartta (Protomaps).</p>
      <p class="hint">${esc(S.placesInfo)}</p>
      <h3>Tietosuoja</h3>
-     <p class="hint">Sijainti käsitellään vain puhelimessa. Liikennetiedot haetaan Digitrafficista noin 55 km:n alueelta, eikä ajohistoriaa lähetetä minnekään. Kehitysversio tallentaa ajolokin puhelimeen (Tiedostot > Autokartta Dev).</p>
+     <p class="hint">Sijainti käsitellään vain puhelimessa. Liikennetiedot haetaan Digitrafficista noin 55 km:n alueelta ja säävaroitukset Ilmatieteen laitokselta koko Suomesta, eikä ajohistoriaa lähetetä minnekään. Kehitysversio tallentaa ajolokin puhelimeen (Tiedostot > Autokartta Dev).</p>
      <p class="hint">Versio ${esc(BUILD.slice(0, 7))}</p>`,
     { back: true },
   );
@@ -864,6 +888,8 @@ async function boot() {
     renderSound();
   };
   $('btnMark').onclick = markCam;
+  $('hazard').innerHTML = HAZARD_SVG;
+  $('hazard').onclick = () => S.hazard && renderDetails(S.hazard.key);
   $('btnMenu').onclick = () => {
     sheetMode === 'menu' ? closeSheet() : renderMenu(true);
   };
@@ -931,12 +957,12 @@ async function boot() {
   });
   setFollowBtn(true);
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails });
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
   });
-  if (!mapView.hasBasemap) $('credit').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic';
+  if (!mapView.hasBasemap) $('credit').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic · Ilmatieteen laitos';
 
   await initData();
   render();

@@ -12,6 +12,7 @@ const LABEL = {
   rest: 'Levähdysalue',
   services: 'Huoltoalue',
   fuel: 'Huoltoasema',
+  weather: 'Huono ajokeli',
 };
 
 // Työvaiheiden rajoitustyypit (Digitraffic, englanniksi) -> lyhyt suomenkielinen lappu. null = ei lappua.
@@ -147,6 +148,17 @@ export function detailModel(it, { distTxt = '', now = Date.now() } = {}) {
     for (const s of it.services || []) chips.push(s.charAt(0).toUpperCase() + s.slice(1));
     if (it.chain) rows.push(['Ketju', it.chain]);
     if (it.hours) rows.push(['Aukiolo', it.hours]);
+  } else if (it.kind === 'weather') {
+    // Ilmatieteen laitoksen liikennesäävaroitus (Pekka 11.12.: syy näkyviin, ei pelkkä "liukasta").
+    title = it.title || label;
+    const s = (it.summary || '').split(': ')[1] || '';
+    key = s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    for (const c of it.causes || []) chips.push(c.charAt(0).toUpperCase() + c.slice(1));
+    if ((it.areas || []).length) rows.push(['Alue', it.areas.join(', ')]);
+    const when = rangeFi(it.start, it.end, now);
+    if (when) rows.push(['Voimassa', when]);
+    rows.push(['Varoitus', `${it.levelFi || 'Keltainen'} liikennesäävaroitus, Ilmatieteen laitos`]);
+    if (it.text) more = { text: it.text, phases: [] };
   } else if (it.kind === 'jam') {
     title = it.road ? `Ruuhka, tie ${it.road}` : 'Ruuhka';
     key = it.text || '';

@@ -10,6 +10,7 @@ export const KIND_STYLE = {
   rest: { color: '#2E7DD7', glyph: 'P', prio: 4, label: 'Levähdysalue' },
   services: { color: '#2E7DD7', glyph: 'H', prio: 4, label: 'Huoltoalue' },
   fuel: { color: '#1E64C8', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
+  weather: { color: '#FEB70C', glyph: '⚠️', prio: 1, label: 'Huono ajokeli' },
 };
 
 // Huoltoaseman opastemerkki (Pekan valinta 10.12.2026): sininen neliö, valkoinen reunus ja polttoainemittari.

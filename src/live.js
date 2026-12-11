@@ -1,7 +1,8 @@
 // Reaaliaikainen data Digitrafficista ajon aikana: liikennetiedotteet ja tietyöt noin 55 km:n säteeltä minuutin
 // välein (tietyöt 5 min), ruuhkat lähimmiltä LAM-asemilta kulkusuunnassa minuutin välein. Asemaluettelo ja
 // tien suunnat haetaan kerran vuorokaudessa ja pidetään laitteella (localStorage).
-import { getJson } from './http.js';
+import { getJson, getText } from './http.js';
+import { FMI_FEED, parseWeather } from './weather-pure.js';
 import { DT, bboxAround, bboxQuery, parseMessages, parseStations, parseDirections, parseStationData, jamsAt } from './fi-pure.js';
 import { distance, bearing, angleDiff } from './engine-pure.js';
 import { log } from './log.js';
@@ -14,6 +15,8 @@ const state = {
   announcements: [],
   roadworks: [],
   jams: [],
+  weather: [],
+  lastWx: 0,
   tracker: {},
   lastAnn: 0,
   lastRw: 0,
@@ -119,6 +122,17 @@ export async function poll({ lat, lon, heading, now = Date.now(), force = false 
     state.lastLam = now;
     jobs.push(pollLam(lat, lon, heading, now).then(() => ['lam', state.jams.length, 0]));
   }
+  // Ilmatieteen laitoksen liikennesäävaroitukset (koko Suomi, yksi syöte) 10 min välein.
+  if (force || now - state.lastWx > 10 * 60000) {
+    state.lastWx = now;
+    jobs.push(
+      getText(FMI_FEED, { timeout: 30000 }).then((xml) => {
+        state.weather = parseWeather(xml, now);
+        log('weather', { n: state.weather.length, bytes: xml.length, levels: state.weather.map((w) => w.level).join(',') });
+        return ['wx', state.weather.length, 0];
+      }),
+    );
+  }
   if (!jobs.length) return null;
   const res = await Promise.allSettled(jobs);
   const stats = {};
@@ -136,5 +150,5 @@ export async function poll({ lat, lon, heading, now = Date.now(), force = false 
   return items();
 }
 
-export const items = () => [...state.announcements, ...state.roadworks, ...state.jams];
+export const items = () => [...state.announcements, ...state.roadworks, ...state.jams, ...state.weather.filter((w) => !w.end || w.end > Date.now())];
 export const liveStatus = () => ({ lastOk: state.lastOk, errors: state.errors });

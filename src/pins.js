@@ -1,3 +1,4 @@
+import { A13_PATH, A13_CX, A13_CY } from './a13.js';
 // Karttamerkit Google Mapsin tapaan (Pekan mallikuva 10.12.2026): värillinen kiekko, valkoinen reuna ja pieni kärki
 // alhaalla. Kärki osoittaa kohteen paikkaan (icon-anchor bottom). Piirretään canvasille 56 x 66 -yksikön ruudukossa.
 const W = 56;
@@ -13,6 +14,7 @@ export const PIN_COLORS = {
   disruption: '#FF8C2B',
   jam: '#D8435E',
   roadwork: '#FFC23D',
+  weather: '#FEB70C',
 };
 
 function base(color, px, disc = false) {
@@ -77,6 +79,15 @@ function sign(g, n) {
   text(g, String(n), n > 99 ? 12.5 : 16, '#000', 1, 700);
 }
 const GLYPH = {
+  // Huono ajokeli (Pekan valinta 11.12.: keltainen kiekko, musta Liukas ajorata -kuvio, jäljitetty merkistä).
+  weather(g) {
+    g.save();
+    g.scale(0.05, 0.05);
+    g.translate(-A13_CX, -A13_CY);
+    g.fillStyle = '#111';
+    g.fill(new Path2D(A13_PATH), 'evenodd');
+    g.restore();
+  },
   camera(g) {
     g.fillStyle = '#111';
     g.beginPath();

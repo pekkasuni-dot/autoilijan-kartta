@@ -231,6 +231,26 @@ const FINLAND = [
   [31.6, 70.1],
 ];
 
+// Säävaroituksen väri tason mukaan (keltainen / oranssi / punainen).
+const AREA_COLOR = { yellow: '#FEB70C', orange: '#FF8C2B', red: '#E8304A' };
+
+/** Vinoviivoitus (32 x 32 px, pixelRatio 2): keltaiset viivat 45°. */
+function hatch() {
+  const n = 32;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#FEB70C';
+  g.lineWidth = 3;
+  g.beginPath();
+  for (const o of [-n, 0, n]) {
+    g.moveTo(o, n);
+    g.lineTo(o + n, 0);
+  }
+  g.stroke();
+  return g.getImageData(0, 0, n, n);
+}
+
 export function createMap(container, { onPick, onUserMove, onFollow, northUp: north = false, meIcon = 'arrow' } = {}) {
   let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
@@ -262,6 +282,19 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       map.addImage(`k-${kind}`, img.data, { pixelRatio: img.ratio });
     }
     map.addSource('items', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' });
+    // Huonon ajokelin alueet (Pekka 11.12.): kaukaa keltainen täyttö + vinoviivoitus, lähempänä vain ohut reunaviiva,
+    // jotta kartta ja tiet näkyvät ajozoomilla.
+    map.addImage('wx-hatch', hatch(), { pixelRatio: 2 });
+    map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const farOnly = (v) => ['interpolate', ['linear'], ['zoom'], 8, v, 10, 0];
+    map.addLayer({ id: 'area-fill', type: 'fill', source: 'areas', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': farOnly(0.16) } });
+    map.addLayer({ id: 'area-hatch', type: 'fill', source: 'areas', paint: { 'fill-pattern': 'wx-hatch', 'fill-opacity': farOnly(0.8) } });
+    map.addLayer({
+      id: 'area-line',
+      type: 'line',
+      source: 'areas',
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 10, 1.6], 'line-opacity': 0.9 },
+    });
     map.addLayer({
       id: 'item-lines',
       type: 'line',
@@ -382,6 +415,12 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       filter: ['==', ['geometry-type'], 'LineString'],
       paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 28 },
     }, 'item-dots');
+    // Alueen napautus avaa varoituksen, jos kohdassa ei ole muuta kohdetta.
+    map.on('click', 'area-fill', (e) => {
+      const hit = map.queryRenderedFeatures(e.point, { layers: ['item-icons', 'item-lines-hit', 'cl-cam-c', 'cl-oth-c', 'cl-cam-1', 'cl-oth-1'].filter((l) => map.getLayer(l)) });
+      if (hit.length) return;
+      onPick?.(e.features[0]?.properties?.key);
+    });
     map.on('click', 'item-lines-hit', (e) => {
       if (map.queryRenderedFeatures(e.point, { layers: ['item-icons'] }).some((f) => isBig(f.properties.key))) return;
       onPick?.(e.features[0]?.properties?.key);
@@ -560,6 +599,14 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           }
         }
         map.getSource('items')?.setData({ type: 'FeatureCollection', features });
+        const areas = [];
+        for (const it of list) {
+          for (const poly of it.polys || []) {
+            const ring = poly.map(([a, b]) => [b, a]);
+            areas.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { key: it.key, color: AREA_COLOR[it.level] || AREA_COLOR.yellow } });
+          }
+        }
+        map.getSource('areas')?.setData({ type: 'FeatureCollection', features: areas });
         const pts = features.filter((f) => f.geometry.type === 'Point');
         map.getSource('cl-cam')?.setData({ type: 'FeatureCollection', features: pts.filter((f) => f.properties.kind === 'camera') });
         map.getSource('cl-oth')?.setData({ type: 'FeatureCollection', features: pts.filter((f) => f.properties.kind !== 'camera') });

@@ -15,3 +15,15 @@ export async function getJson(url, { timeout = 20000 } = {}) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+
+// Tekstihaku (XML, esim. Ilmatieteen laitoksen varoitukset).
+export async function getText(url, { timeout = 20000 } = {}) {
+  if (native) {
+    const r = await CapacitorHttp.get({ url, headers: { Accept: 'application/atom+xml, application/xml, text/xml' }, connectTimeout: timeout, readTimeout: timeout, responseType: 'text' });
+    if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+    return typeof r.data === 'string' ? r.data : String(r.data ?? '');
+  }
+  const r = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.text();
+}

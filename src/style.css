@@ -107,6 +107,11 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
   display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px;
   background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); pointer-events: none; }
 .speedo[hidden] { display: none; }
+/* Vaaramerkki nopeusmittarin yläpuolella (huono ajokeli). */
+.hazard { position: fixed; z-index: 5; left: 12px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 122px);
+  width: 76px; height: 68px; padding: 0; border: 0; background: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
+.hazard[hidden] { display: none; }
+.hazard svg { width: 100%; height: 100%; display: block; }
 .limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
   background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
 .limit-sign[hidden] { display: none; }
@@ -167,7 +172,7 @@ b.accent { color: var(--accent); }
 .big.gb-press:active { transform: scale(1.05); }
 
 /* Kohteen tietoikkuna (Pekan hyväksymä rakenne 11.12.): otsikko, tärkein tieto, laput, taulukko, piilotettu tiedote. */
-.dt-head { display: flex; align-items: center; gap: 12px; margin-top: -6px; }
+.dt-head { display: flex; align-items: center; gap: 12px; margin-top: 0; }
 .dt-head .kicon { width: 44px; height: 44px; }
 .dt-head b { display: block; font-size: 19px; line-height: 1.25; }
 .dt-head small { display: block; color: var(--ink-muted); font-size: 14px; margin-top: 2px; }
