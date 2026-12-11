@@ -84,3 +84,28 @@ export function sidePairs(items, maxM = 120) {
   }
   return { side, partner };
 }
+
+/**
+ * Samanlajiset kohteet lähes samassa pisteessä (esim. kamera kummankin ajosuunnan merkintänä): kartalle vain yksi.
+ * Muuten toinen jäi ikuisesti pieneksi palloksi ison merkin kärkeen (Pekka 11.12.: "keltaiset pisteet").
+ * Pidetään se, jolla on rajoitus tiedossa. -> lista ilman kaksoiskappaleita.
+ */
+export function dedupeNear(items, maxM = 25) {
+  const keep = [];
+  const sorted = [...items].sort((a, b) => (b.limit != null) - (a.limit != null));
+  for (const it of sorted) {
+    if (it.pts.length !== 1) {
+      keep.push(it);
+      continue;
+    }
+    const [la, lo] = it.pts[0];
+    const dup = keep.some((k) => {
+      if (k.kind !== it.kind || k.pts.length !== 1 || (k.camType || 'speed') !== (it.camType || 'speed')) return false;
+      const dy = (k.pts[0][0] - la) * 111320;
+      const dx = (k.pts[0][1] - lo) * 111320 * Math.cos((la * Math.PI) / 180);
+      return Math.hypot(dx, dy) < maxM;
+    });
+    if (!dup) keep.push(it);
+  }
+  return keep;
+}

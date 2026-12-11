@@ -8,7 +8,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import { roadLayers, drawShield } from './roads.js';
 import { KIND_STYLE } from './icons.js';
 import { drawPin, drawCameraPin } from './pins.js';
-import { bigZoom, sidePairs } from './declutter-pure.js';
+import { bigZoom, sidePairs, dedupeNear } from './declutter-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
@@ -465,8 +465,9 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     map,
     ready,
     hasBasemap: !!url,
-    setItems(list) {
+    setItems(all) {
       ready.then(() => {
+        const list = dedupeNear(all);
         const features = [];
         // Lasketaan uudelleen vain, kun kohteet muuttuvat (laskenta ~kymmeniä ms tuhansille kohteille).
         const sig = list.map((it) => it.key).join('|');

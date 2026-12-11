@@ -23,3 +23,14 @@ test('sidePairs: huoltoalue ja lähellä oleva huoltoasema vierekkäin', async (
   assert.deepEqual(side, { s: -1, f: 1 });
   assert.deepEqual(partner, { s: 'f' });
 });
+
+test('dedupeNear: sama kamera kahdesti -> kartalle yksi (rajoituksellinen)', async () => {
+  const { dedupeNear } = await import('../src/declutter-pure.js');
+  const out = dedupeNear([
+    { key: 'a', kind: 'camera', pts: [[61, 25]] },
+    { key: 'b', kind: 'camera', limit: 80, pts: [[61.0001, 25]] },
+    { key: 'c', kind: 'fuel', pts: [[61, 25]] },
+    { key: 'd', kind: 'camera', pts: [[61.01, 25]] },
+  ]);
+  assert.deepEqual(out.map((x) => x.key).sort(), ['b', 'c', 'd']);
+});

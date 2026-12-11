@@ -1,7 +1,7 @@
 // Karttamerkit Google Mapsin tapaan (Pekan mallikuva 10.12.2026): värillinen kiekko, valkoinen reuna ja pieni kärki
 // alhaalla. Kärki osoittaa kohteen paikkaan (icon-anchor bottom). Piirretään canvasille 56 x 66 -yksikön ruudukossa.
 const W = 56;
-const H = 66;
+const H = 62; // alareuna = pyöristetyn kärjen alin kohta (61,6), jotta icon-anchor bottom osuu tarkalleen kohteen paikkaan
 export const PIN_COLORS = {
   speed: '#FEB70C',
   signal: '#14B39A',
