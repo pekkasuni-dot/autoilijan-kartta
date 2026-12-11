@@ -612,7 +612,10 @@ function renderDetails(key) {
   const it = all.find((x) => x.key === key);
   if (!it) return;
   const d = S.lastAhead.find((x) => x.item.key === key)?.d;
-  const fmt = (t) => (t ? new Date(t).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  // Vuosi näkyviin, jos se ei ole tämä vuosi (Pekka 11.12.: monivuotinen tietyö näytti päättyneeltä "30.11.").
+  const fmt = (t) => (t ? new Date(t).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' }) : '');
+  const RESTR = { speed_limit: 'nopeusrajoitus', speed_limit_length: 'rajoitusosuus', lane_closed: 'kaista suljettu', road_closed: 'tie suljettu', traffic_lights: 'liikennevalot', single_alternate_line_traffic: 'vuorottainen liikenne', narrow_lane: 'kapea kaista', weight_limit: 'painorajoitus', height_limit: 'korkeusrajoitus', width_limit: 'leveysrajoitus' };
+  const restrFi = (r) => RESTR[String(r).toLowerCase().replace(/ /g, '_')] || String(r).toLowerCase().replace(/_/g, ' ');
   const when = it.start || it.end ? `${fmt(it.start)}${it.end ? ` – ${fmt(it.end)}` : ''}` : '';
   const src = it.source === 'OpenStreetMap' ? '© OpenStreetMap contributors' : FI_ATTR;
   openSheet(
@@ -621,7 +624,7 @@ function renderDetails(key) {
     `<div class="row">${iconHtml(it.kind)}<div class="grow"><b>${esc(it.title)}</b><small>${esc([it.road ? `Tie ${it.road}` : '', d != null ? `${showDist(d)} edessä` : ''].filter(Boolean).join(' · '))}</small></div></div>
      ${it.text ? `<p class="text">${esc(it.text)}</p>` : ''}
      ${when ? `<p class="hint">Voimassa: ${esc(when)}</p>` : ''}
-     ${(it.info?.phases || []).map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(fmt(ph.from && Date.parse(ph.from + 'Z')))}${ph.to ? ` – ${esc(fmt(Date.parse(ph.to + 'Z')))}` : ''}${ph.restr.length ? ` · ${esc(ph.restr.join(', ').toLowerCase().replace(/_/g, ' '))}` : ''}</p>`).join('')}
+     ${(it.info?.phases || []).map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(fmt(ph.from && Date.parse(ph.from + 'Z')))}${ph.to ? ` – ${esc(fmt(Date.parse(ph.to + 'Z')))}` : ''}${ph.restr.length ? ` · ${esc(ph.restr.map(restrFi).join(', '))}` : ''}</p>`).join('')}
      <p class="hint">${esc(src)}</p>`,
     { back: !!sheetMode },
   );
