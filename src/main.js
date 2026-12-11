@@ -853,6 +853,8 @@ function onboarding() {
 // ---------- Käynnistys ----------
 async function boot() {
   initHaptics();
+  // Painallus näkyy: nappi kasvaa (suni-ui installPress, kuten Revontulessa). Pekka 11.12.: napit eivät reagoineet.
+  window.SuniUI?.installPress?.({ sel: '.gbtn, .gbtn-sm, .big, .btn' });
   $('btnSound').onclick = () => {
     prefs.sound = !prefs.sound;
     savePrefs();

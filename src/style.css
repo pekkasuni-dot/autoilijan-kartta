@@ -154,3 +154,9 @@ b.accent { color: var(--accent); }
   background: #fff; border: 3px solid #E3001B; color: #000; font: 700 10px/1 var(--font-sans); box-sizing: border-box; }
 
 .kicon.pin img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Painallus (Pekka 11.12.): isot napit ja tekstinapit kasvavat hieman painettaessa, kuten lasinapit. */
+.big, .btn { transition: transform var(--press-out, .3s) var(--press-out-ease, ease); -webkit-tap-highlight-color: transparent; }
+.big.gb-press, .btn.gb-press { transform: scale(1.05); transition: transform var(--press-in, .13s) var(--press-in-ease, ease-out); }
+.big:active { transform: none; }
+.big.gb-press:active { transform: scale(1.05); }
