@@ -224,6 +224,7 @@ const ME_SVG = {
 };
 
 const PITCH_3D = 55; // kallistus ajosuunta ylös -tilassa (asteina)
+const CLUSTER_UNTIL = 9; // tätä kauempaa (pienempi zoom) kohteet ryhmitellään lukumääräpalloiksi
 
 const FINLAND = [
   [19.0, 59.6],
@@ -272,6 +273,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     const op = ['coalesce', ['feature-state', 'op'], 0];
     map.addLayer({
       id: 'item-dots',
+      minzoom: CLUSTER_UNTIL,
       type: 'circle',
       source: 'items',
       filter: ['==', ['geometry-type'], 'Point'],
@@ -288,6 +290,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     });
     map.addLayer({
       id: 'item-icons',
+      minzoom: CLUSTER_UNTIL,
       type: 'symbol',
       source: 'items',
       filter: ['==', ['geometry-type'], 'Point'],
@@ -314,6 +317,53 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       },
       paint: { 'icon-opacity': ['interpolate', ['linear'], op, 0.5, 0, 1, 1] },
     });
+    // Ryhmittely kaukaa katsottuna (Pekka 11.12., Radarbotin tapaan): kamerat ja muut kohteet omina ryhminään,
+    // pallossa likimääräinen lukumäärä (10+, 50+). Ajozoomilla (CLUSTER_UNTIL ja lähempänä) kaikki erikseen.
+    const IMG = map.getLayoutProperty('item-icons', 'icon-image');
+    for (const [id, color] of [['cl-cam', '#FEB70C'], ['cl-oth', '#FF8C2B']]) {
+      map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 64, clusterMaxZoom: CLUSTER_UNTIL - 1 });
+      map.addLayer({
+        id: `${id}-c`,
+        type: 'circle',
+        source: id,
+        maxzoom: CLUSTER_UNTIL,
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': color,
+          'circle-radius': ['step', ['get', 'point_count'], 13, 10, 16, 50, 19],
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 2,
+        },
+      });
+      map.addLayer({
+        id: `${id}-n`,
+        type: 'symbol',
+        source: id,
+        maxzoom: CLUSTER_UNTIL,
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': ['step', ['get', 'point_count'], ['to-string', ['get', 'point_count']], 10, '10+', 50, '50+', 100, '100+'],
+          'text-font': ['Noto Sans Medium'],
+          'text-size': 12,
+          'text-allow-overlap': true,
+        },
+        paint: { 'text-color': '#111' },
+      });
+      map.addLayer({
+        id: `${id}-1`,
+        type: 'symbol',
+        source: id,
+        maxzoom: CLUSTER_UNTIL,
+        filter: ['!', ['has', 'point_count']],
+        layout: { 'icon-image': IMG, 'icon-size': 0.6, 'icon-anchor': 'bottom', 'icon-allow-overlap': true },
+      });
+      map.on('click', `${id}-c`, async (e) => {
+        const f = e.features[0];
+        const z = await map.getSource(id).getClusterExpansionZoom(f.properties.cluster_id);
+        map.easeTo({ center: f.geometry.coordinates, zoom: Math.max(z, map.getZoom() + 1), duration: 450 });
+      });
+      map.on('click', `${id}-1`, (e) => map.easeTo({ center: e.features[0].geometry.coordinates, zoom: CLUSTER_UNTIL + 1, duration: 450 }));
+    }
     map.on('zoom', () => updateIcons(true));
     // Vain isot kuvakkeet ovat napautettavia; pallosta napautus zoomaa lähemmäs.
     map.on('click', 'item-icons', (e) => {
@@ -324,7 +374,22 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       if (e.features.some((f) => isBig(f.properties.key))) return;
       map.easeTo({ center: e.lngLat, zoom: map.getZoom() + 2, duration: 400 });
     });
-    map.on('click', 'item-lines', (e) => onPick?.(e.features[0]?.properties?.key));
+    // Tien viivan napautus avaa saman ikkunan kuin kuvake (Pekka 11.12.). Näkymätön leveä viiva = helppo osua.
+    map.addLayer({
+      id: 'item-lines-hit',
+      type: 'line',
+      source: 'items',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 28 },
+    }, 'item-dots');
+    map.on('click', 'item-lines-hit', (e) => {
+      if (map.queryRenderedFeatures(e.point, { layers: ['item-icons'] }).some((f) => isBig(f.properties.key))) return;
+      onPick?.(e.features[0]?.properties?.key);
+    });
+    for (const l of ['item-lines-hit', 'item-icons']) {
+      map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
+      map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
+    }
   });
 
   // ---- Harvennus (declutter-pure.js): bz = zoom, josta lähtien iso; op animoidaan feature-statena. ----
@@ -495,6 +560,9 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           }
         }
         map.getSource('items')?.setData({ type: 'FeatureCollection', features });
+        const pts = features.filter((f) => f.geometry.type === 'Point');
+        map.getSource('cl-cam')?.setData({ type: 'FeatureCollection', features: pts.filter((f) => f.properties.kind === 'camera') });
+        map.getSource('cl-oth')?.setData({ type: 'FeatureCollection', features: pts.filter((f) => f.properties.kind !== 'camera') });
         bz = zs;
         for (const k of Object.keys(opNow)) if (!(k in zs)) delete opNow[k];
         updateIcons(false);
