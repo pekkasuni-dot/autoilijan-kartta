@@ -497,7 +497,7 @@ function renderNext() {
     $('nextDist').textContent = '';
     return;
   }
-  $('nextIcon').innerHTML = iconHtml(it.kind);
+  $('nextIcon').innerHTML = iconHtml(it.kind); // yläpalkissa kamera aina suomalaisena kameramerkkinä (Pekka 10.12.)
   $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Kamera') : it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel';
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
@@ -548,7 +548,7 @@ function renderAhead(force) {
   const html = rows.length
     ? `<div class="rows">${rows
         .map(
-          ({ item, d }) => `<div class="row" data-key="${esc(item.key)}">${iconHtml(item.kind)}<div class="grow"><b>${esc(
+          ({ item, d }) => `<div class="row" data-key="${esc(item.key)}">${iconHtml(item.kind, item)}<div class="grow"><b>${esc(
             item.kind === 'camera' ? 'Nopeuskamera' : ['rest', 'services', 'fuel'].includes(item.kind) ? item.title : KIND_STYLE[item.kind]?.label,
           )}</b><small>${esc([roadTxt(item), ['camera', 'rest', 'services', 'fuel'].includes(item.kind) ? item.text.split('\n')[0] : item.title].filter(Boolean).join(' · '))}</small></div><span class="dist">${showDist(d)}</span></div>`,
         )
@@ -622,7 +622,7 @@ function renderDetails(key) {
   openSheet(
     'details',
     '',
-    `<div class="dt-head">${iconHtml(it.kind)}<div class="grow"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div></div>
+    `<div class="dt-head">${iconHtml(it.kind, it)}<div class="grow"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div></div>
      ${m.key ? `<p class="dt-key">${esc(m.key)}</p>` : ''}
      ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}
      ${m.rows.length ? `<table class="dt-table">${m.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}

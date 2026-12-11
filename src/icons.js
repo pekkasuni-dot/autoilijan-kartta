@@ -1,4 +1,4 @@
-import { drawPin } from './pins.js';
+import { drawDisc } from './pins.js';
 
 // Karttamerkit lajeittain (canvasilla piirretyt, sovelluksen omat; suni-ui ei sisällä karttamerkkejä).
 export const KIND_STYLE = {
@@ -75,25 +75,28 @@ export function drawIcon(kind, px = 34) {
 export const CAMERA_SIGN_SVG =
   '<svg class="cam-sign" viewBox="0 0 40 40" aria-hidden="true"><rect x="1.5" y="1.5" width="37" height="37" rx="4" fill="#F5A800" stroke="#111" stroke-width="2.2"/><rect x="8" y="10" width="16" height="22" rx="2.5" fill="#111"/><circle cx="20" cy="15" r="2.2" fill="none" stroke="#F5A800" stroke-width="1.3"/><circle cx="14.5" cy="25" r="4.2" fill="#111" stroke="#F5A800" stroke-width="1.6"/><path d="M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z" fill="#111"/></svg>';
 
-// Listojen ja tietoikkunan kuvakkeet = samat kuin kartalla (Pekka 11.12.: tietyön merkki ikkunassa oli eri).
-// Kamera ja huoltoasema pitävät liikennemerkkinsä (Pekan valinnat 9.–10.12.).
-const pinUrl = {};
-function pinImage(kind) {
-  if (!pinUrl[kind]) {
-    const { data } = drawPin(kind, 40);
+// Listojen ja tietoikkunan kuvakkeet (Pekka 11.12.): pisaran sisältö ilman pisaraa, koska pisaran yläosa leikkautui.
+// Poikkeukset: kamera, jonka rajoitusta ei tiedetä, ja huoltoasema pitävät neliön liikennemerkkinsä.
+const discUrl = {};
+function discImage(kind, limit, type) {
+  const id = `${kind}-${limit || 0}-${type || ''}`;
+  if (!discUrl[id]) {
+    const { data } = drawDisc(kind, { limit, type });
     const c = document.createElement('canvas');
     c.width = data.width;
     c.height = data.height;
     c.getContext('2d').putImageData(data, 0, 0);
-    pinUrl[kind] = c.toDataURL('image/png');
+    discUrl[id] = c.toDataURL('image/png');
   }
-  return pinUrl[kind];
+  return discUrl[id];
 }
-export function iconHtml(kind) {
-  if (kind === 'camera') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
+/** kind + valinnaisesti kohde (kameralle rajoitus ja tyyppi). */
+export function iconHtml(kind, it = null) {
+  const type = it?.camType || 'speed';
+  if (kind === 'camera' && !it?.limit && type !== 'signal') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
   if (kind === 'fuel') return `<span class="kicon cam">${FUEL_SVG}</span>`;
   try {
-    return `<span class="kicon cam pin"><img src="${pinImage(kind in KIND_STYLE ? kind : 'disruption')}" alt=""></span>`;
+    return `<span class="kicon cam pin"><img src="${discImage(kind in KIND_STYLE ? kind : 'disruption', it?.limit, type)}" alt=""></span>`;
   } catch {
     const st = KIND_STYLE[kind] || KIND_STYLE.disruption;
     return `<span class="kicon" style="--k:${st.color}">${st.glyph}</span>`;

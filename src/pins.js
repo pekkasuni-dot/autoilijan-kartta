@@ -15,14 +15,24 @@ export const PIN_COLORS = {
   roadwork: '#FFC23D',
 };
 
-function base(color, px) {
+function base(color, px, disc = false) {
   const ratio = 2;
   const k = (px / W) * ratio;
   const c = document.createElement('canvas');
   c.width = Math.round(W * k);
-  c.height = Math.round(H * k);
+  c.height = Math.round((disc ? W : H) * k);
   const g = c.getContext('2d');
   g.scale(k, k);
+  if (disc) {
+    // Tietoikkunan kuvake (Pekka 11.12.): pelkkä värillinen kiekko ja kuvio, ei pisaraa. Kiekko täyttää ruudun.
+    g.beginPath();
+    g.arc(28, 28, 28, 0, Math.PI * 2);
+    g.fillStyle = color;
+    g.fill();
+    g.translate(28, 28);
+    g.scale(1.18 * (28 / 22.4), 1.18 * (28 / 22.4));
+    return { c, g, ratio };
+  }
   g.shadowColor = 'rgba(0,0,0,0.55)';
   g.shadowBlur = 3;
   g.shadowOffsetY = 1.5;
@@ -257,5 +267,19 @@ export function drawCameraPin(limit, type = 'speed', px = 40) {
   if (type === 'signal') GLYPH.signal(b.g);
   else if (limit) sign(b.g, limit);
   else GLYPH.camSign(b.g); // Pekka 10.12.: raja ei tiedossa -> suomalainen kameramerkki
+  return done(b);
+}
+
+/** Tietoikkunan ja listojen kuvake: pisaran sisältö ilman pisaraa (kiekko + kuvio). */
+export function drawDisc(kind, { limit = 0, type = 'speed', px = 44 } = {}) {
+  if (kind === 'camera') {
+    const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, true);
+    if (type === 'signal') GLYPH.signal(b.g);
+    else if (limit) sign(b.g, limit);
+    else GLYPH.camSign(b.g);
+    return done(b);
+  }
+  const b = base(PIN_COLORS[kind] || PIN_COLORS.disruption, px, true);
+  (GLYPH[kind] || GLYPH.disruption)(b.g);
   return done(b);
 }
