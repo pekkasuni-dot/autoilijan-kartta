@@ -109,9 +109,21 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .speedo[hidden] { display: none; }
 /* Vaaramerkki nopeusmittarin yläpuolella (huono ajokeli). */
 .hazard { position: fixed; z-index: 5; left: 12px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 122px);
-  width: 76px; height: 68px; padding: 0; border: 0; background: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
+  height: 68px; display: flex; align-items: center; pointer-events: none; }
 .hazard[hidden] { display: none; }
-.hazard svg { width: 100%; height: 100%; display: block; }
+.hazard button { pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.haz-tri { position: relative; z-index: 2; width: 76px; height: 68px; padding: 0; border: 0; background: none;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
+.haz-tri svg { width: 100%; height: 100%; display: block; }
+/* Tekstipilleri kolmion takana: liukuu oikealle esiin (Pekka 12.12.). */
+.haz-pill { position: absolute; z-index: 1; left: 38px; top: 50%; margin-top: -2px; transform: translateY(-50%);
+  max-width: calc(100vw - 150px); padding: 8px 16px 8px 46px; border-radius: 0 999px 999px 0; text-align: left;
+  background: var(--glass-bg-solid); border: var(--glass-border); border-left: 0; box-shadow: var(--glass-shadow); color: var(--ink);
+  clip-path: inset(0 100% 0 0 round 0 999px 999px 0); opacity: 0;
+  transition: clip-path .5s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.hazard.open .haz-pill { clip-path: inset(0 0 0 0 round 0 999px 999px 0); opacity: 1; }
+.haz-pill b { display: block; font: 600 16px/1.2 var(--font-sans); white-space: nowrap; }
+.haz-pill small { display: block; color: #ffd27a; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
   background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
 .limit-sign[hidden] { display: none; }

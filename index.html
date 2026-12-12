@@ -20,8 +20,12 @@
     <p id="flash" class="flash" hidden></p>
 
     <!-- Nopeus ja tien rajoitus (vasemmalla alhaalla). Punainen, kun ajat yli rajoituksen + marginaalin. -->
-    <!-- Vaaramerkki: ajat huonon ajokelin alueella (Ilmatieteen laitos). Napautus avaa tiedot. -->
-    <button id="hazard" class="hazard" hidden></button>
+    <!-- Vaaramerkki: ajat huonon ajokelin alueella (Ilmatieteen laitos). Teksti liukuu esiin kolmion takaa ja
+         painuu takaisin 8 s kuluttua. Kolmion napautus näyttää tekstin uudelleen, tekstin napautus avaa tiedot. -->
+    <div id="hazard" class="hazard" hidden>
+      <button id="hazPill" class="haz-pill"><b id="hazTitle"></b><small id="hazSub"></small></button>
+      <button id="hazTri" class="haz-tri" aria-label="Huono ajokeli"></button>
+    </div>
     <div id="speedo" class="speedo" hidden>
       <span id="limitSign" class="limit-sign" hidden></span>
       <span class="speed-now"><b id="speedNow">0</b><small>km/h</small></span>

@@ -388,20 +388,36 @@ function updateLimit({ lat, lon, heading, kmh, now }) {
 
 // ---------- Vaaramerkki ruudulla (Pekka 11.12.) ----------
 // Ajettaessa Ilmatieteen laitoksen huonon ajokelin alueella nopeusmittarin yläpuolella näkyy Liukas ajorata
-// -varoitusmerkki. Napautus avaa varoituksen tiedot. Alueelle tultaessa lyhyt ilmoitus syineen.
+// -varoitusmerkki. Alueelle tultaessa syy liukuu tekstinä esiin kolmion takaa (Pekka 12.12.) ja painuu takaisin 8 s päästä.
 const HAZARD_SVG = `<svg viewBox="0 0 100 88" aria-hidden="true"><path d="M50 7 L94 82 L6 82 Z" fill="#FFD200" stroke="#E30613" stroke-width="10" stroke-linejoin="round"/><path transform="translate(50 63) scale(.083) translate(${-A13_CX} ${-A13_CY})" d="${A13_PATH}" fill="#111" fill-rule="evenodd"/></svg>`;
+const HAZ_OPEN_MS = 8000;
+let hazTimer = 0;
+function hazardOpen(on) {
+  clearTimeout(hazTimer);
+  $('hazard').classList.toggle('open', on);
+  if (on) hazTimer = setTimeout(() => $('hazard').classList.remove('open'), HAZ_OPEN_MS);
+}
 function updateHazard(lat, lon) {
   const w = isDriving() && lat != null ? weatherAt(S.live, lat, lon) : null;
   const key = w?.key || null;
-  if (key !== (S.hazard?.key || null)) {
+  const changed = key !== (S.hazard?.key || null);
+  if (changed) {
     if (w) log('weather-in', { key: w.key, level: w.level, causes: w.causes.join(',') });
     else if (S.hazard) log('weather-out', { key: S.hazard.key });
-    if (w && !document.hidden) flash(w.summary, 6000);
   }
   S.hazard = w;
   const el = $('hazard');
   el.hidden = !w;
-  if (w) el.setAttribute('aria-label', w.summary);
+  if (!w) return hazardOpen(false);
+  if (changed) {
+    const cause = (w.summary.split(': ')[1] || '').trim();
+    $('hazTitle').textContent = w.title;
+    $('hazSub').textContent = cause ? cause.charAt(0).toUpperCase() + cause.slice(1) : '';
+    $('hazSub').hidden = !cause;
+    $('hazTri').setAttribute('aria-label', w.summary);
+    // Alueelle tultaessa teksti liukuu esiin kolmion takaa (pieni viive, jotta liike huomataan).
+    requestAnimationFrame(() => setTimeout(() => hazardOpen(true), 60));
+  }
 }
 
 function renderSpeedo(kmh) {
@@ -888,8 +904,9 @@ async function boot() {
     renderSound();
   };
   $('btnMark').onclick = markCam;
-  $('hazard').innerHTML = HAZARD_SVG;
-  $('hazard').onclick = () => S.hazard && renderDetails(S.hazard.key);
+  $('hazTri').innerHTML = HAZARD_SVG;
+  $('hazTri').onclick = () => S.hazard && ($('hazard').classList.contains('open') ? renderDetails(S.hazard.key) : hazardOpen(true));
+  $('hazPill').onclick = () => S.hazard && renderDetails(S.hazard.key);
   $('btnMenu').onclick = () => {
     sheetMode === 'menu' ? closeSheet() : renderMenu(true);
   };
