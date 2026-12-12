@@ -123,6 +123,9 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .hazard { position: fixed; z-index: 5; left: 12px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 122px);
   height: 68px; display: flex; align-items: center; pointer-events: none; }
 .hazard[hidden] { display: none; }
+/* Kolmio liukuu vasemmalta esiin ja takaisin piiloon (Pekka 12.12.). */
+.hazard { transform: translateX(calc(-100% - 24px)); opacity: 0; transition: transform .45s cubic-bezier(.5,0,.75,0), opacity .15s linear .3s; }
+.hazard.in { transform: none; opacity: 1; transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .15s; }
 .hazard button { pointer-events: auto; -webkit-tap-highlight-color: transparent; }
 .haz-tri { position: relative; z-index: 2; width: 76px; height: 68px; padding: 0; border: 0; background: none;
   filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }

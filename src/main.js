@@ -408,16 +408,31 @@ function updateHazard(lat, lon) {
   }
   S.hazard = w;
   const el = $('hazard');
-  el.hidden = !w;
-  if (!w) return hazardOpen(false);
+  if (!w) {
+    // Pois alueelta (Pekka 12.12.): ensin teksti piiloon, sitten kolmio liukuu vasemmalle pois.
+    if (!el.hidden && changed) {
+      const wasOpen = el.classList.contains('open');
+      hazardOpen(false);
+      clearTimeout(el.t);
+      el.t = setTimeout(() => {
+        el.classList.remove('in');
+        el.t = setTimeout(() => (el.hidden = true), 450);
+      }, wasOpen ? 350 : 0);
+    } else if (!el.classList.contains('in')) el.hidden = true;
+    return;
+  }
   if (changed) {
+    // Alueelle tultaessa kolmio liukuu vasemmalta esiin ja sen jälkeen teksti kolmion takaa.
+    clearTimeout(el.t);
+    const wasIn = el.classList.contains('in') && !el.hidden;
+    el.hidden = false;
+    if (!wasIn) requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
     const cause = (w.summary.split(': ')[1] || '').trim();
     $('hazTitle').textContent = w.title;
     $('hazSub').textContent = cause ? cause.charAt(0).toUpperCase() + cause.slice(1) : '';
     $('hazSub').hidden = !cause;
     $('hazTri').setAttribute('aria-label', w.summary);
-    // Alueelle tultaessa teksti liukuu esiin kolmion takaa (pieni viive, jotta liike huomataan).
-    requestAnimationFrame(() => setTimeout(() => hazardOpen(true), 60));
+    el.t = setTimeout(() => hazardOpen(true), wasIn ? 60 : 450);
   }
 }
 
