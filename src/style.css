@@ -32,8 +32,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .kicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
   border: 3px solid var(--k); background: var(--night); color: var(--k); font: 700 18px/1 -apple-system, system-ui, sans-serif; }
 
-.flash { position: fixed; z-index: 11; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
-  margin: 0; padding: 12px 16px; border-radius: 16px; background: var(--surface-raised); border: 1px solid var(--line); font-size: 15px; }
+/* Ilmoitus liukuu yläkortin alta (Pekka 12.12.). top asetetaan näytettäessä yläkortin alareunan mukaan. */
+.flash { position: fixed; z-index: 4; left: 10px; right: 68px; top: calc(env(safe-area-inset-top) + 96px); margin: 0;
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; font-size: 15px; line-height: 1.35;
+  background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); color: var(--ink);
+  transform: translateY(-24px); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.flash.show { transform: none; opacity: 1; }
+.flash[hidden] { display: none; }
+#btnSound.low #soundTxt { color: var(--accent, #FEB70C); }
+.flash svg { flex: none; width: 24px; height: 24px; color: var(--auto-cyan, #02DDFB); }
 
 .credit { position: fixed; z-index: 4; left: 10px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 14px);
   font-size: 10px; color: var(--ink-muted); text-shadow: 0 0 3px var(--night); pointer-events: none; }

@@ -131,6 +131,7 @@ export const S = {
   roadLimit: null, // tien rajoitus km/h (OSM), jos tiedossa
   over: false, // ylinopeus (rajoitus + marginaali)
   lastBeep: 0,
+  lowVol: null, // puhelimen äänenvoimakkuus %, jos alle 25 %
   goodFixAt: 0, // viimeisin riittävän tarkka sijainti
   gpsLost: false,
   mode: ls.get('mode', 'js'), // 'js' | 'native': kumpi moottori puhuu (kehitysversion vertailu)
@@ -448,7 +449,7 @@ function checkGps() {
 function gpsBack(now) {
   log('gps-back', { lostMs: now - S.gpsLost });
   S.gpsLost = false;
-  if (prefs.gpsWarn) flash('GPS-signaali palasi.', 4000);
+  if (prefs.gpsWarn) flash('GPS-signaali palasi.', 4000, 'gps');
   renderNext();
 }
 
@@ -479,9 +480,15 @@ export async function checkVolume() {
   try {
     const { volume, route } = await Koe.volume();
     log('volume', { v: Math.round(volume * 100), route });
+    // Pekka 12.12.: hiljainen ääni näkyy myös Äänet-napissa (keltainen "Hiljaa 5 %"), kunnes ääntä nostetaan.
+    const low = volume < 0.25 ? Math.round(volume * 100) : null;
+    if (low !== S.lowVol) {
+      S.lowVol = low;
+      renderSound();
+    }
     if (volume < 0.25 && Date.now() - lastVolWarn > 10 * 60000) {
       lastVolWarn = Date.now();
-      flash(`Äänenvoimakkuus on pieni (${Math.round(volume * 100)} %). Nosta ääntä, jotta varoitukset kuuluvat.`, 15000);
+      flash(`Äänenvoimakkuus on pieni (${Math.round(volume * 100)}\u00a0%). Nosta ääntä, jotta varoitukset kuuluvat.`, 15000, 'volume');
     }
   } catch {
     /* ei tukea */
@@ -489,11 +496,31 @@ export async function checkVolume() {
 }
 
 // ---------- Näkymä ----------
-export function flash(msg, ms = 7000) {
-  $('flash').textContent = msg;
-  $('flash').hidden = false;
+// Ilmoitus (Pekka 12.12.): ei enää laatikkoa alhaalla nopeusmittarin päällä, vaan lasikortti liukuu yläkortin alta
+// alas ja palaa takaisin. Pieni kuvake kertoo aiheen. Napautus sulkee.
+const FLASH_ICO = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',
+  volume: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>',
+  gps: '<path d="M20 4 4 11l7 2 2 7z"/>',
+  camera: '<rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="m15.5 11 5-3v8l-5-3"/>',
+  phone: '<path d="M6 3.8h3l1.5 4-2 1.3a10 10 0 0 0 6.4 6.4l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.8 6 2 2 0 0 1 6 3.8z"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16.2 9.5"/>',
+};
+export function flash(msg, ms = 7000, icon = 'info') {
+  const el = $('flash');
+  el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FLASH_ICO[icon] || FLASH_ICO.info}</svg><span></span>`;
+  el.querySelector('span').textContent = msg;
+  el.style.top = `${Math.round($('next').getBoundingClientRect().bottom + 8)}px`;
+  el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
   clearTimeout(flash.t);
-  flash.t = setTimeout(() => ($('flash').hidden = true), ms);
+  flash.t = setTimeout(hideFlash, ms);
+}
+function hideFlash() {
+  const el = $('flash');
+  clearTimeout(flash.t);
+  el.classList.remove('show');
+  flash.t = setTimeout(() => (el.hidden = true), 350);
 }
 
 function renderNext() {
@@ -546,8 +573,10 @@ function renderNext() {
 
 function renderSound() {
   $('btnSound').setAttribute('aria-pressed', String(prefs.sound));
-  $('soundIco').textContent = prefs.sound ? '🔊' : '🔇';
-  $('soundTxt').textContent = prefs.sound ? 'Äänet' : 'Mykistetty';
+  const low = prefs.sound && S.lowVol != null;
+  $('btnSound').classList.toggle('low', low);
+  $('soundIco').textContent = prefs.sound ? (low ? '🔈' : '🔊') : '🔇';
+  $('soundTxt').textContent = prefs.sound ? (low ? `Hiljaa ${S.lowVol}\u00a0%` : 'Äänet') : 'Mykistetty';
 }
 
 export function render() {
@@ -605,11 +634,11 @@ function renderAhead(force) {
 // ---------- Omat kamerat ----------
 function markCam() {
   const l = S.lastLoc;
-  if (!isDriving() || !l || Date.now() - l.recv > 15000) return flash('Sijainti puuttuu, kameraa ei voitu merkitä.');
+  if (!isDriving() || !l || Date.now() - l.recv > 15000) return flash('Sijainti puuttuu, kameraa ei voitu merkitä.', 7000, 'gps');
   const lat = l.latitude;
   const lon = l.longitude;
   const near = allCams().find((c) => Math.abs(c.lat - lat) < 0.001 && Math.abs(c.lon - lon) < 0.002 && distance(lat, lon, c.lat, c.lon) < 60);
-  if (near) return flash(near.user ? 'Olet jo merkinnyt kameran tähän.' : 'Tässä on jo kamera tiedoissa.');
+  if (near) return flash(near.user ? 'Olet jo merkinnyt kameran tähän.' : 'Tässä on jo kamera tiedoissa.', 7000, 'camera');
   // Suuntaa ei tallenneta: kamera varoittaa molempiin suuntiin, koska ei tiedetä, kumpaan suuntaan se valvoo.
   const cam = { id: `oma/${Date.now()}`, lat: +lat.toFixed(6), lon: +lon.toFixed(6), dir: null, limit: S.roadLimit ?? null, winter: null, user: true, at: Date.now() };
   ls.set('userCams', [...userCams(), cam]);
@@ -617,7 +646,7 @@ function markCam() {
   setCameras(S.cameras);
   setAllItems();
   // Vahinkopainalluksen varalta: Kumoa-painike 8 sekunnin ajan.
-  flash('Kamera merkitty. Siitä varoitetaan ensi kerralla.', 8000);
+  flash('Kamera merkitty. Siitä varoitetaan ensi kerralla.', 8000, 'ok');
   const u = document.createElement('button');
   u.className = 'btn';
   u.textContent = 'Kumoa';
@@ -627,7 +656,7 @@ function markCam() {
     log('user-cam', { undo: cam.id });
     setCameras(S.cameras);
     setAllItems();
-    flash('Merkintä kumottu.', 3000);
+    flash('Merkintä kumottu.', 3000, 'ok');
   };
   $('flash').appendChild(u);
 }
@@ -799,10 +828,10 @@ async function soundTest() {
   const { volume, route } = await Koe.volume().catch(() => ({ volume: null, route: '' }));
   const { inCall } = await Koe.callState().catch(() => ({ inCall: false }));
   log('sound-test', { v: volume == null ? null : Math.round(volume * 100), route, own: prefs.voiceVolume, inCall });
-  if (inCall) return flash('Puhelu on käynnissä: varoitukset ovat hiljaa puhelun ajan.');
+  if (inCall) return flash('Puhelu on käynnissä: varoitukset ovat hiljaa puhelun ajan.', 7000, 'phone');
   await Koe.speak({ text: 'Nopeuskamera 500 metrin päässä.', by: 'js', cam: 'test' }).catch(() => {});
   setTimeout(() => Koe.beep({ reason: 'test' }).catch(() => {}), 3500);
-  if (volume != null) flash(`Puhelimen äänenvoimakkuus ${Math.round(volume * 100)} %, varoitukset ${Math.round(prefs.voiceVolume * 100)} % siitä. Lopuksi kuuluu ylinopeuden äänimerkki.`, 9000);
+  if (volume != null) flash(`Puhelimen äänenvoimakkuus ${Math.round(volume * 100)} %, varoitukset ${Math.round(prefs.voiceVolume * 100)} % siitä. Lopuksi kuuluu ylinopeuden äänimerkki.`, 9000, 'volume');
 }
 
 function onSheetClick(e) {
@@ -915,6 +944,7 @@ async function boot() {
     renderSound();
   };
   $('btnMark').onclick = markCam;
+  $('flash').onclick = hideFlash;
   $('hazTri').innerHTML = HAZARD_SVG;
   $('hazTri').onclick = () => S.hazard && ($('hazard').classList.contains('open') ? renderDetails(S.hazard.key) : hazardOpen(true));
   $('hazPill').onclick = () => S.hazard && renderDetails(S.hazard.key);
@@ -985,7 +1015,7 @@ async function boot() {
   });
   setFollowBtn(true);
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard });
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
