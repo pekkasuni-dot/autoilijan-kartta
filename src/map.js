@@ -593,7 +593,9 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     hasBasemap: !!url,
     setItems(all) {
       ready.then(() => {
-        const list = dedupeNear(all);
+        // Huono ajokeli näkyy vain alueena, ei merkkinä (Pekka 12.12.); alueen napautus avaa tiedot.
+        const areaItems = all.filter((it) => it.polys);
+        const list = dedupeNear(all.filter((it) => it.kind !== 'weather'));
         const features = [];
         // Lasketaan uudelleen vain, kun kohteet muuttuvat (laskenta ~kymmeniä ms tuhansille kohteille).
         const sig = list.map((it) => it.key).join('|');
@@ -622,7 +624,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         }
         map.getSource('items')?.setData({ type: 'FeatureCollection', features });
         const areas = [];
-        for (const it of list) {
+        for (const it of areaItems) {
           for (const poly of it.polys || []) {
             const ring = poly.map(([a, b]) => [b, a]);
             areas.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { key: it.key, color: AREA_COLOR[it.level] || AREA_COLOR.yellow } });
