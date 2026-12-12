@@ -60,8 +60,11 @@ test('detailModel: huono ajokeli', () => {
   const m = detailModel(w, { now: NOW });
   assert.equal(m.title, 'Huono ajokeli');
   assert.equal(m.key, 'Lumisade ja liukkaus');
-  assert.deepEqual(m.chips, ['Lumisade', 'Jäiset tiet']);
+  assert.deepEqual(m.chips, ['Jäiset tiet']); // lumisade on jo pääkohdassa
+  assert.match(m.sub, /Keltainen varoitus/);
   assert.ok(m.rows.some(([k, v]) => k === 'Alue' && v === 'Pohjois-Pohjanmaa & Kainuu'));
-  assert.ok(m.rows.some(([k, v]) => k === 'Varoitus' && /Keltainen/.test(v)));
+  const many = detailModel({ ...w, areas: ['A', 'B', 'C', 'D', 'E'] }, { now: NOW });
+  assert.ok(many.rows.some(([k, v]) => k === 'Alue' && v === 'A, B ja 3 muuta'));
+  assert.match(many.more.text, /Koko alue: A, B, C, D, E/);
   assert.ok(m.rows.some(([k]) => k === 'Voimassa'));
 });

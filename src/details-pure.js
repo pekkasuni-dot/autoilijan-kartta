@@ -149,16 +149,21 @@ export function detailModel(it, { distTxt = '', now = Date.now() } = {}) {
     if (it.chain) rows.push(['Ketju', it.chain]);
     if (it.hours) rows.push(['Aukiolo', it.hours]);
   } else if (it.kind === 'weather') {
-    // Ilmatieteen laitoksen liikennesäävaroitus (Pekka 11.12.: syy näkyviin, ei pelkkä "liukasta").
+    // Ilmatieteen laitoksen liikennesäävaroitus. Pekka 12.12.: ei samoja sanoja kahteen kertaan. Pääkohta = syy
+    // tiivistettynä (tienpinnan syyt = "liukkaus"), lapuiksi vain tarkemmat tienpinnan tilat (esim. Jäiset tiet).
+    // Pitkä maakuntalista lyhennetään; koko lista avattavaan osaan.
     title = it.title || label;
+    subParts.push(`${it.levelFi || 'Keltainen'} varoitus · Ilmatieteen laitos`);
     const s = (it.summary || '').split(': ')[1] || '';
     key = s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
-    for (const c of it.causes || []) chips.push(c.charAt(0).toUpperCase() + c.slice(1));
-    if ((it.areas || []).length) rows.push(['Alue', it.areas.join(', ')]);
+    const inKey = s.toLowerCase();
+    for (const c of it.causes || []) if (!inKey.includes(c.toLowerCase())) chips.push(c.charAt(0).toUpperCase() + c.slice(1));
+    const areas = it.areas || [];
+    if (areas.length) rows.push(['Alue', areas.length <= 3 ? areas.join(', ') : `${areas.slice(0, 2).join(', ')} ja ${areas.length - 2} muuta`]);
     const when = rangeFi(it.start, it.end, now);
     if (when) rows.push(['Voimassa', when]);
-    rows.push(['Varoitus', `${it.levelFi || 'Keltainen'} liikennesäävaroitus, Ilmatieteen laitos`]);
-    if (it.text) more = { text: it.text, phases: [] };
+    const all = areas.length > 3 ? `Koko alue: ${areas.join(', ')}.` : '';
+    if (it.text || all) more = { text: [it.text, all].filter(Boolean).join('\n\n'), phases: [], label: areas.length > 3 ? 'Koko alue ja alkuperäinen tiedote' : '' };
   } else if (it.kind === 'jam') {
     title = it.road ? `Ruuhka, tie ${it.road}` : 'Ruuhka';
     key = it.text || '';

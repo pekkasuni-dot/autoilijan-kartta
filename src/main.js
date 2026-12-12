@@ -665,7 +665,7 @@ function renderDetails(key) {
      ${m.key ? `<p class="dt-key">${esc(m.key)}</p>` : ''}
      ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}
      ${m.rows.length ? `<table class="dt-table">${m.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
-     ${m.more ? `<details class="dt-more"><summary>Alkuperäinen tiedote${phases ? ' ja työvaiheet' : ''}</summary>${m.more.text ? `<p class="text">${esc(m.more.text)}</p>` : ''}${phases}</details>` : ''}`,
+     ${m.more ? `<details class="dt-more"><summary>${esc(m.more.label || `Alkuperäinen tiedote${phases ? ' ja työvaiheet' : ''}`)}</summary>${m.more.text ? `<p class="text">${esc(m.more.text)}</p>` : ''}${phases}</details>` : ''}`,
     // Pekka 11.12.: ei takaisin-nappia kohteesta toiseen; lähteet vain Valikko > Tietoja ja lähteet.
     { back: sheetMode === 'ahead' },
   );

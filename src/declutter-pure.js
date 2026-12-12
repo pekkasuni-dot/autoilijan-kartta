@@ -12,9 +12,10 @@ export function iconScale(z) {
 
 /**
  * pts = [{ key, lat, lon, prio }] (pienempi prio = tärkeämpi). -> { key: zoom, josta lähtien iso } (Infinity = aina pallo).
- * boxPx = kuvakkeen laatikko täysikokoisena (+ väli), step = zoom-askel.
+ * boxW/boxH = kuvakkeen laatikko täysikokoisena (pisara 40 x 44 px + 2 px väli), step = zoom-askel.
+ * Pekka 12.12.: aiemmin neliö 48 px ja askel 0,5 -> merkki jäi palloksi, vaikka tilaa oli selvästi.
  */
-export function bigZoom(pts, { boxPx = 48, zMin = 5, zMax = 17, step = 0.5 } = {}) {
+export function bigZoom(pts, { boxW = 42, boxH = 46, zMin = 5, zMax = 17, step = 0.25 } = {}) {
   const order = [...pts].sort((a, b) => a.prio - b.prio || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const merc = order.map((p) => {
     const s = Math.sin((p.lat * Math.PI) / 180);
@@ -24,13 +25,15 @@ export function bigZoom(pts, { boxPx = 48, zMin = 5, zMax = 17, step = 0.5 } = {
   const done = order.map(() => false);
   for (let z = zMax; z >= zMin - 1e-9; z -= step) {
     const sc = 512 * 2 ** z;
-    const box = boxPx * iconScale(z);
+    const bw = boxW * iconScale(z);
+    const bh = boxH * iconScale(z);
+    const box = Math.max(bw, bh);
     const grid = new Map();
     const free = (x, y) => {
       const gx = Math.floor(x / box), gy = Math.floor(y / box);
       for (let a = gx - 1; a <= gx + 1; a++)
         for (let b = gy - 1; b <= gy + 1; b++)
-          for (const [px, py] of grid.get(a * 4194304 + b) || []) if (Math.abs(px - x) < box && Math.abs(py - y) < box) return false;
+          for (const [px, py] of grid.get(a * 4194304 + b) || []) if (Math.abs(px - x) < bw && Math.abs(py - y) < bh) return false;
       return true;
     };
     let left = 0;
