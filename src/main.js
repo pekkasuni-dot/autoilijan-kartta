@@ -811,7 +811,7 @@ function renderAbout() {
      <h3>Lähteet</h3>
      <p class="hint">${esc(FI_ATTR)}. Liikennetiedotteet, tietyöt ja LAM-mittaukset (ruuhka = keskinopeus alle puolet tavallisesta).</p>
      <p class="hint">Ilmatieteen laitos (CC BY 4.0): liikennesäävaroitukset (huono ajokeli).</p>
-     <p class="hint">© OpenStreetMap contributors (ODbL): nopeuskamerat, levähdys- ja huoltoalueet sekä pohjakartta (Protomaps).</p>
+     <p class="hint"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL): nopeuskamerat, levähdys- ja huoltoalueet sekä pohjakartta (Protomaps).</p>
      <p class="hint">${esc(S.placesInfo)}</p>
      <h3>Tietosuoja</h3>
      <p class="hint">Sijainti käsitellään vain puhelimessa. Liikennetiedot haetaan Digitrafficista noin 55 km:n alueelta ja säävaroitukset Ilmatieteen laitokselta koko Suomesta, eikä ajohistoriaa lähetetä minnekään. Kehitysversio tallentaa ajolokin puhelimeen (Tiedostot > Autokartta Dev).</p>
@@ -1020,7 +1020,21 @@ async function boot() {
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
   });
-  if (!mapView.hasBasemap) $('credit').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic · Ilmatieteen laitos';
+  if (!mapView.hasBasemap) $('creditTxt').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic · Ilmatieteen laitos';
+  // Lähdemerkintä OSMF:n ohjeen mukaan: näkyvissä 5 s käynnistyksessä tai kunnes karttaa liikutetaan, sitten i-nappi.
+  const credit = $('credit');
+  const collapseCredit = () => {
+    clearTimeout(credit.t);
+    credit.classList.add('collapsed');
+  };
+  const showCredit = () => {
+    credit.classList.remove('collapsed');
+    clearTimeout(credit.t);
+    credit.t = setTimeout(collapseCredit, 5000);
+  };
+  credit.onclick = () => (credit.classList.contains('collapsed') ? showCredit() : renderAbout());
+  showCredit();
+  for (const ev of ['dragstart', 'zoomstart', 'rotatestart']) mapView.map.on(ev, (e) => e.originalEvent && collapseCredit());
 
   await initData();
   render();

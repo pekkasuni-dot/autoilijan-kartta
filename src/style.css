@@ -42,8 +42,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 #btnSound.low #soundTxt { color: var(--accent, #FEB70C); }
 .flash svg { flex: none; width: 24px; height: 24px; color: var(--auto-cyan, #02DDFB); }
 
-.credit { position: fixed; z-index: 4; left: 10px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 14px);
-  font-size: 10px; color: var(--ink-muted); text-shadow: 0 0 3px var(--night); pointer-events: none; }
+.credit { position: fixed; z-index: 4; left: 8px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 8px);
+  display: flex; align-items: center; gap: 6px; padding: 2px; border: 0; background: none; color: var(--ink-muted);
+  font-size: 10px; text-shadow: 0 0 3px var(--night); -webkit-tap-highlight-color: transparent; }
+.credit-i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(8,14,24,.55); font: 700 11px/1 Georgia, serif; font-style: italic; color: var(--ink); }
+.credit-txt { white-space: nowrap; transition: opacity .3s; }
+.credit.collapsed .credit-txt { opacity: 0; pointer-events: none; }
 .map-btn { position: fixed; z-index: 5; right: 14px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
   width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0; display: grid; place-items: center; color: var(--ink); }
 
