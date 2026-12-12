@@ -19,5 +19,6 @@ test('roadLayers korvaa Protomapsin kilvet omilla ja aikaistaa pienten teiden ni
   assert.ok(!ids.includes('roads_shields'));
   assert.ok(ids.includes('fi_shields_main') && ids.includes('fi_shields_seutu'));
   assert.equal(out.find((l) => l.id === 'roads_labels_minor').minzoom, 13);
-  assert.equal(out.find((l) => l.id === 'fi_shields_main').minzoom, 7);
+  assert.equal(out.find((l) => l.id === 'fi_shields_main').minzoom, 9);
+  assert.equal(out.find((l) => l.id === 'fi_shields_seutu').minzoom, 11);
 });

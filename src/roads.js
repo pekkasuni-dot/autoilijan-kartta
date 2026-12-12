@@ -1,7 +1,8 @@
 // Tienumerot ja tiennimet Google Mapsin tapaan (Pekka 10.12.2026).
 // Suomalaiset kilvet: valtatie 1–39 punainen kilpi + valkoinen numero, kantatie 40–99 keltainen + musta,
 // seututie 100–999 valkoinen + musta. Yhdysteille (1000+) ei kilpeä, kuten Googlellakaan.
-// Näkyvyys: valta- ja kantatiet zoomista 7, seututiet zoomista 10. Pienten teiden nimet tien suuntaisesti zoomista 13.
+// Näkyvyys (Pekka 12.12., mitattu hänen Google Maps -kuvastaan Oulu–Kempele, noin 59 m/pt = zoom 9,1):
+// valta- ja kantatiet zoomista 9, seututiet zoomista 11. Pienten teiden nimet tien suuntaisesti zoomista 13.
 
 const REF = ['to-string', ['coalesce', ['get', 'shield_text'], ['get', 'ref'], '']];
 // OSM:n ref voi olla "8;E8": otetaan ensimmäinen osa.
@@ -20,8 +21,9 @@ export function shieldColors(n) {
 export function drawShield(n) {
   const ratio = 2;
   const t = String(n);
-  const h = 17;
-  const w = Math.max(22, 9 + t.length * 7.6);
+  // Mittasuhteet Googlen kilvestä (Pekka 12.12.): noin 15 pt korkea, numeron korkeus noin 36 % kilvestä.
+  const h = 15;
+  const w = Math.max(15, 6 + t.length * 5.2);
   const c = document.createElement('canvas');
   c.width = Math.ceil((w + 4) * ratio);
   c.height = Math.ceil((h + 4) * ratio);
@@ -32,19 +34,19 @@ export function drawShield(n) {
   g.shadowBlur = 2;
   g.shadowOffsetY = 0.8;
   g.beginPath();
-  g.roundRect(2, 1.5, w, h, 3.5);
+  g.roundRect(2, 1.5, w, h, 3);
   g.fillStyle = border;
   g.fill();
   g.shadowColor = 'transparent';
   g.beginPath();
-  g.roundRect(3.3, 2.8, w - 2.6, h - 2.6, 2.4);
+  g.roundRect(3.2, 2.7, w - 2.4, h - 2.4, 2);
   g.fillStyle = bg;
   g.fill();
   g.fillStyle = fg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `700 12px -apple-system, system-ui, sans-serif`;
-  g.fillText(t, 2 + w / 2, 1.5 + h / 2 + 0.7);
+  g.font = `700 8.5px -apple-system, system-ui, sans-serif`;
+  g.fillText(t, 2 + w / 2, 1.5 + h / 2 + 0.5);
   return { data: g.getImageData(0, 0, c.width, c.height), ratio };
 }
 
@@ -61,7 +63,7 @@ function shieldLayer(id, minzoom, lo, hi, spacing) {
       'symbol-spacing': spacing,
       'icon-image': ['concat', 'fish:', ['to-string', ROAD_NUM]],
       'icon-rotation-alignment': 'viewport',
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.85, 12, 1],
+      'icon-size': 1,
       'icon-padding': 4,
       'symbol-sort-key': ROAD_NUM,
     },
@@ -91,6 +93,6 @@ export function roadLayers(layers) {
     out.push(l);
   }
   // Kilvet kaikkien muiden symbolien (paikannimet) alle, mutta tiemerkintöjen päälle: lisätään loppuun ennen omia tasoja.
-  out.push(shieldLayer('fi_shields_seutu', 10, 100, 1000, 300), shieldLayer('fi_shields_main', 7, 1, 100, 260));
+  out.push(shieldLayer('fi_shields_seutu', 11, 100, 1000, 300), shieldLayer('fi_shields_main', 9, 1, 100, 260));
   return out;
 }
