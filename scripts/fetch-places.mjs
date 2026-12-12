@@ -124,6 +124,38 @@ function roadIndex(els) {
   }
   return out;
 }
+/** Lähimmän tien suunta pisteessä (tien piirtosuuntaan), tai null. */
+function roadBearing(lat, lon, roads, maxM = 35) {
+  let best = null;
+  for (const r of roads) {
+    if (lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
+    for (let i = 0; i < r.g.length - 1; i++) {
+      const d = segDist(lat, lon, r.g[i], r.g[i + 1]);
+      if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && d < best.d))) best = { d, rank: r.rank, b: brg(r.g[i].lat, r.g[i].lon, r.g[i + 1].lat, r.g[i + 1].lon) };
+    }
+  }
+  return best ? best.b : null;
+}
+const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+/**
+ * Valvottu ajosuunta kameran omista tageista (Pekka 12.12.: lähes kaikki näkyivät "molempiin suuntiin").
+ * direction=forward/backward: tien piirtosuunta / vastasuunta. direction=<asteet> on OSM:ssä suunta, johon kamera
+ * katsoo; Suomessa kamera kuvaa lähestyvät autot edestä, joten ajosuunta = asteet + 180, ja se tarkennetaan tien suuntaan.
+ */
+export function camDriveDir(tags, lat, lon, roads) {
+  const v = String(tags?.direction ?? tags?.['camera:direction'] ?? '').trim().toLowerCase();
+  if (!v) return null;
+  const rb = roadBearing(lat, lon, roads);
+  if (v === 'forward' || v === 'backward') return rb == null ? null : Math.round(v === 'forward' ? rb : rb + 180) % 360;
+  const CARD = { n: 0, nne: 22.5, ne: 45, ene: 67.5, e: 90, ese: 112.5, se: 135, sse: 157.5, s: 180, ssw: 202.5, sw: 225, wsw: 247.5, w: 270, wnw: 292.5, nw: 315, nnw: 337.5 };
+  const d = dirOf(tags) ?? CARD[v] ?? null;
+  if (d == null) return null;
+  const want = (d + 180) % 360;
+  if (rb == null) return want;
+  const pick = angDiff(rb, want) <= angDiff(rb + 180, want) ? rb : rb + 180;
+  return angDiff(pick, want) <= 60 ? Math.round(pick) % 360 : want;
+}
+
 function roadLimit(lat, lon, roads, maxM = 35) {
   let best = null;
   for (const r of roads) {
@@ -155,6 +187,7 @@ export function build(osm, now = new Date()) {
     if (/traffic_signals/.test(relTags?.enforcement || tags?.enforcement || '')) p.valvonta = 'liikennevalo';
     const d = dirOf(tags);
     if (d != null) p.suunta = d;
+    ajo ??= camDriveDir(tags, lat, lon, roads);
     if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
     const own = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed);
     const road = own == null ? roadLimit(lat, lon, roads) : null;
@@ -165,7 +198,6 @@ export function build(osm, now = new Date()) {
     if (win != null && win !== lim) p.talvirajoitus = win;
     feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: p });
   };
-  for (const e of els) if (e.type === 'node' && e.tags?.highway === 'speed_camera') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
   for (const e of els) {
     if (e.type !== 'relation' || !/maxspeed|traffic_signals/.test(e.tags?.enforcement || '')) continue;
     const ms = e.members || [];
@@ -180,6 +212,9 @@ export function build(osm, now = new Date()) {
     const ajo = a && b && dist(a.lat, a.lon, b.lat, b.lon) > 10 ? brg(a.lat, a.lon, b.lat, b.lon) : null;
     addCam(`relation/${e.id}`, n.lat, n.lon, n.tags, e.tags, ajo);
   }
+  // Relaatiot ensin: sama kamera on usein sekä highway=speed_camera-piste että relaation device, ja vain relaatiossa
+  // on valvottu suunta (from -> to). Aiemmin piste lisättiin ensin ja relaation suunta hävisi tuplana.
+  for (const e of els) if (e.type === 'node' && e.tags?.highway === 'speed_camera') addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
   for (const e of els) if (e.type === 'node' && /maxspeed|traffic_signals/.test(e.tags?.enforcement || '')) addCam(`node/${e.id}`, e.lat, e.lon, e.tags);
 
   const svc = [];

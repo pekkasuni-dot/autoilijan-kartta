@@ -139,7 +139,8 @@ export function detailModel(it, { distTxt = '', now = Date.now(), here = null } 
   if (it.kind === 'camera') {
     title = it.camType === 'signal' ? 'Liikennevalokamera' : it.camType === 'user' ? 'Oma kamera' : 'Nopeuskamera';
     if (it.limit) key = `Rajoitus ${it.limit} km/h`;
-    rows.push(['Valvontasuunta', it.bearing != null ? `Ajo ${compassFi(it.bearing)}` : 'Molemmat suunnat']);
+    // Pekka 12.12.: suunta puuttuu useimmilta OSM-kameroilta -> ei väitetä molemmiksi suunniksi.
+    rows.push(['Valvontasuunta', it.bearing != null ? `Ajo ${compassFi(it.bearing)}` : it.camType === 'user' ? 'Molemmat suunnat' : 'Ei tiedossa (varoitus molempiin suuntiin)']);
     if (it.winter != null && it.summer != null && it.winter !== it.summer) rows.push(['Talvella', `${it.winter} km/h (kesällä ${it.summer})`]);
     rows.push(['Tyyppi', it.camType === 'signal' ? 'Liikennevalojen valvonta' : it.camType === 'user' ? 'Oma merkintä' : 'Nopeusvalvonta']);
   } else if (it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel') {

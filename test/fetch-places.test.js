@@ -30,8 +30,8 @@ test('varakopio vastaa suni-datan tuotetta', () => {
   assert.deepEqual(
     fc.features.map((f) => f.properties),
     [
-      { laji: 'nopeuskamera', osm: 'node/1', suunta: 90 },
       { laji: 'nopeuskamera', osm: 'relation/4', ajosuunta: 0, rajoitus: 80 },
+      { laji: 'nopeuskamera', osm: 'node/1', suunta: 90, ajosuunta: 270 },
       { laji: 'levahdysalue', osm: 'way/5', nimi: 'Hirvikangas', palvelut: ['wc', 'polttoaine'] },
       { laji: 'huoltoalue', osm: 'node/8' },
       { laji: 'huoltoasema', osm: 'node/10', nimi: 'Neste Oulu', ketju: 'Neste', aukiolo: '24/7' },
@@ -71,4 +71,15 @@ test('kameran talvirajoitus maxspeed:conditional-tagista', () => {
   const cam = build(osm, new Date('2026-12-09T00:00:00Z')).features.find((f) => f.properties.laji === 'nopeuskamera');
   assert.equal(cam.properties.rajoitus, 100);
   assert.equal(cam.properties.talvirajoitus, 80);
+});
+
+test('kameran ajosuunta omista tageista: forward/backward tien mukaan, asteet = kameran katsesuunta + 180', async () => {
+  const { camDriveDir } = await import('../scripts/fetch-places.mjs');
+  const roads = [{ s: 60.99, w: 25.0, n: 61.01, e: 25.0002, g: [{ lat: 60.99, lon: 25.0001 }, { lat: 61.01, lon: 25.0001 }], lim: 80, rank: 2 }];
+  assert.equal(camDriveDir({ direction: 'forward' }, 61.0, 25.0001, roads), 0);
+  assert.equal(camDriveDir({ direction: 'backward' }, 61.0, 25.0001, roads), 180);
+  assert.equal(camDriveDir({ direction: '170' }, 61.0, 25.0001, roads), 0); // katsoo etelään -> valvoo pohjoiseen ajavia
+  assert.equal(camDriveDir({ direction: 'S' }, 61.0, 25.0001, roads), 0);
+  assert.equal(camDriveDir({ direction: 'abc' }, 61.0, 25.0001, roads), null);
+  assert.equal(camDriveDir({}, 61.0, 25.0001, roads), null);
 });
