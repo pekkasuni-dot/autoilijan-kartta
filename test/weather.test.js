@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWeather, weatherAt, inPolygon, parsePolygon } from '../src/weather-pure.js';
+import { parseWeather, weatherAt, inPolygon, parsePolygon, areaAt } from '../src/weather-pure.js';
 import { detailModel } from '../src/details-pure.js';
 
 const NOW = Date.parse('2026-12-11T13:00:00Z');
@@ -63,8 +63,14 @@ test('detailModel: huono ajokeli', () => {
   assert.deepEqual(m.chips, ['Jäiset tiet']); // lumisade on jo pääkohdassa
   assert.match(m.sub, /Keltainen varoitus/);
   assert.ok(m.rows.some(([k, v]) => k === 'Alue' && v === 'Pohjois-Pohjanmaa & Kainuu'));
-  const many = detailModel({ ...w, areas: ['A', 'B', 'C', 'D', 'E'] }, { now: NOW });
-  assert.ok(many.rows.some(([k, v]) => k === 'Alue' && v === 'A, B ja 3 muuta'));
-  assert.match(many.more.text, /Koko alue: A, B, C, D, E/);
+  const many = detailModel({ ...w, areas: ['A', 'B', 'C', 'D', 'E'] }, { now: NOW, here: 'D' });
+  const alue = many.rows.find(([k]) => k === 'Alue')[1];
+  assert.deepEqual(alue, { short: 'D (olet täällä), A ja 3 muuta', full: 'D (olet täällä), A, B, C, E' });
   assert.ok(m.rows.some(([k]) => k === 'Voimassa'));
+});
+
+test('areaAt: maakunta pisteen kohdalla', () => {
+  const [w] = parseWeather(feed(alert()), NOW);
+  assert.equal(areaAt(w, 64.5, 25.5), 'Pohjois-Pohjanmaa & Kainuu');
+  assert.equal(areaAt(w, 60, 25), null);
 });

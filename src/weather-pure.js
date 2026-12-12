@@ -140,12 +140,15 @@ export function parseWeather(xml, now = Date.now()) {
     const title = LEVEL[level];
     const areas = [];
     const polys = [];
+    const areaPolys = {}; // maakunta -> sen monikulmiot (ikkunan "olet täällä")
     for (const ar of tags(info, 'area')) {
       const d = tag(ar, 'areaDesc');
       if (d && !areas.includes(d)) areas.push(d);
       for (const p of tags(ar, 'polygon')) {
         const poly = parsePolygon(unxml(p));
-        if (poly.length >= 3) polys.push(poly);
+        if (poly.length < 3) continue;
+        polys.push(poly);
+        if (d) (areaPolys[d] ||= []).push(poly);
       }
     }
     const pt = markerPoint(polys);
@@ -159,6 +162,7 @@ export function parseWeather(xml, now = Date.now()) {
       levelFi: LEVEL_FI[level],
       causes,
       areas,
+      areaPolys,
       polys,
       pts: [pt],
       start: Number.isFinite(start) ? start : null,
@@ -175,4 +179,10 @@ export function weatherAt(items, lat, lon) {
   const hits = items.filter((w) => w.kind === 'weather' && w.polys.some((p) => inPolygon(lat, lon, p)));
   hits.sort((a, b) => (order[a.level] ?? 3) - (order[b.level] ?? 3));
   return hits[0] || null;
+}
+
+/** Maakunta, jossa piste on (varoituksen alueista), tai null. */
+export function areaAt(w, lat, lon) {
+  for (const [name, ps] of Object.entries(w.areaPolys || {})) if (ps.some((p) => inPolygon(lat, lon, p))) return name;
+  return null;
 }

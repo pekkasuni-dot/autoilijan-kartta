@@ -127,7 +127,7 @@ export function parseDesc(desc) {
  * Kohde -> { title, sub, key, chips, rows: [[otsikko, arvo]], more: { text, phases } | null }.
  * opts: { dist (m), distTxt (muotoiltu), now }
  */
-export function detailModel(it, { distTxt = '', now = Date.now() } = {}) {
+export function detailModel(it, { distTxt = '', now = Date.now(), here = null } = {}) {
   const label = LABEL[it.kind] || 'Kohde';
   const rows = [];
   const chips = [];
@@ -158,12 +158,13 @@ export function detailModel(it, { distTxt = '', now = Date.now() } = {}) {
     key = s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
     const inKey = s.toLowerCase();
     for (const c of it.causes || []) if (!inKey.includes(c.toLowerCase())) chips.push(c.charAt(0).toUpperCase() + c.slice(1));
-    const areas = it.areas || [];
-    if (areas.length) rows.push(['Alue', areas.length <= 3 ? areas.join(', ') : `${areas.slice(0, 2).join(', ')} ja ${areas.length - 2} muuta`]);
+    // Pekka 12.12.: oma maakunta ensin ("olet täällä"), pitkä lista lyhyenä + Näytä lisää (rivi { short, full }).
+    let areas = it.areas || [];
+    if (here && areas.includes(here)) areas = [`${here} (olet täällä)`, ...areas.filter((a) => a !== here)];
+    if (areas.length) rows.push(['Alue', areas.length <= 3 ? areas.join(', ') : { short: `${areas.slice(0, 2).join(', ')} ja ${areas.length - 2} muuta`, full: areas.join(', ') }]);
     const when = rangeFi(it.start, it.end, now);
     if (when) rows.push(['Voimassa', when]);
-    const all = areas.length > 3 ? `Koko alue: ${areas.join(', ')}.` : '';
-    if (it.text || all) more = { text: [it.text, all].filter(Boolean).join('\n\n'), phases: [], label: areas.length > 3 ? 'Koko alue ja alkuperäinen tiedote' : '' };
+    if (it.text) more = { text: it.text, phases: [] };
   } else if (it.kind === 'jam') {
     title = it.road ? `Ruuhka, tie ${it.road}` : 'Ruuhka';
     key = it.text || '';

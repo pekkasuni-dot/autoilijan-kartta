@@ -17,7 +17,7 @@ import { createAlerts, trackHeading, pushTrack, aheadOf, showDist, KINDS, LIST_M
 import { ATTRIBUTION as FI_ATTR } from './fi-pure.js';
 import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
-import { weatherAt } from './weather-pure.js';
+import { weatherAt, areaAt } from './weather-pure.js';
 import { A13_PATH, A13_CX, A13_CY } from './a13.js';
 import { limitAt, limitsStatus, roadRailAt } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
@@ -654,7 +654,8 @@ function renderDetails(key) {
   const it = all.find((x) => x.key === key);
   if (!it) return;
   const d = S.lastAhead.find((x) => x.item.key === key)?.d;
-  const m = detailModel(it, { distTxt: d != null ? showDist(d) : '' });
+  const here = it.kind === 'weather' && S.lastLoc ? areaAt(it, S.lastLoc.latitude, S.lastLoc.longitude) : null;
+  const m = detailModel(it, { distTxt: d != null ? showDist(d) : '', here });
   const phases = (m.more?.phases || [])
     .map((ph, i) => `<p class="hint">Työvaihe ${i + 1}: ${esc(rangeFi(ph.from && Date.parse(ph.from + 'Z'), ph.to && Date.parse(ph.to + 'Z')))}</p>`)
     .join('');
@@ -664,7 +665,7 @@ function renderDetails(key) {
     `<div class="dt-head">${iconHtml(it.kind, it)}<div class="grow"><b>${esc(m.title)}</b>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div></div>
      ${m.key ? `<p class="dt-key">${esc(m.key)}</p>` : ''}
      ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}
-     ${m.rows.length ? `<table class="dt-table">${m.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
+     ${m.rows.length ? `<table class="dt-table">${m.rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${typeof v === 'object' ? `<span class="dt-short">${esc(v.short)}</span><span class="dt-full" hidden>${esc(v.full)}</span> <button class="dt-toggle" data-more>Näytä lisää</button>` : esc(v)}</td></tr>`).join('')}</table>` : ''}
      ${m.more ? `<details class="dt-more"><summary>${esc(m.more.label || `Alkuperäinen tiedote${phases ? ' ja työvaiheet' : ''}`)}</summary>${m.more.text ? `<p class="text">${esc(m.more.text)}</p>` : ''}${phases}</details>` : ''}`,
     // Pekka 11.12.: ei takaisin-nappia kohteesta toiseen; lähteet vain Valikko > Tietoja ja lähteet.
     { back: sheetMode === 'ahead' },
@@ -805,6 +806,16 @@ async function soundTest() {
 }
 
 function onSheetClick(e) {
+  const tog = e.target.closest('.dt-toggle');
+  if (tog) {
+    // Pitkä rivi (esim. ajokelin maakunnat) auki ja kiinni paikallaan.
+    const td = tog.closest('td');
+    const open = td.querySelector('.dt-full').hidden;
+    td.querySelector('.dt-full').hidden = !open;
+    td.querySelector('.dt-short').hidden = open;
+    tog.textContent = open ? 'Näytä vähemmän' : 'Näytä lisää';
+    return;
+  }
   const optEl = e.target.closest('.pick-pop [data-opt]');
   if (optEl) {
     const id = optEl.closest('.pick-pop').dataset.pick;

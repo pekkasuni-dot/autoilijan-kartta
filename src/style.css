@@ -184,6 +184,8 @@ b.accent { color: var(--accent); }
 .big.gb-press:active { transform: scale(1.05); }
 
 /* Kohteen tietoikkuna (Pekan hyväksymä rakenne 11.12.): otsikko, tärkein tieto, laput, taulukko, piilotettu tiedote. */
+.dt-toggle { display: block; padding: 4px 0 0; margin: 0; border: 0; background: none; color: var(--accent, #6FB6FF); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.dt-short[hidden], .dt-full[hidden] { display: none; }
 .dt-head { display: flex; align-items: center; gap: 12px; margin-top: 0; }
 .dt-head .kicon { width: 44px; height: 44px; }
 .dt-head b { display: block; font-size: 19px; line-height: 1.25; }
