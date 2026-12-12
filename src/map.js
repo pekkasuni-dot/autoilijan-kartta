@@ -154,7 +154,7 @@ const NATURE_NIGHT = {
   beach: '#2E2C24',
   sand: '#2E2C24',
   buildings: '#2A2E2C',
-  highway: '#D9DEE4',
+  highway: '#AFB7BF', // moottoritie vain hieman vaaleampi kuin muut päätiet (Pekka 12.12.: Oulun vt 4 erottui liikaa)
   highway_casing_early: '#101311',
   highway_casing_late: '#101311',
   major: '#9AA3AC',
