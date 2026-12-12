@@ -166,6 +166,28 @@ const NATURE_NIGHT = {
   minor_casing: '#101311',
   minor_service: '#3A403C',
   other: '#3A403C',
+  // Alikulut (tunnel) samoilla väreillä hieman himmeämpinä ja sillat kuten tiet (Pekka 12.12.: Porkkalantien alikulku
+  // vt 51:n alla näkyi lähes mustana, koska Protomapsin tumman teeman tunneliväri jäi voimaan).
+  tunnel_other: '#2F3431',
+  tunnel_minor: '#3E4541',
+  tunnel_link: '#6B737B',
+  tunnel_major: '#6B737B',
+  tunnel_highway: '#7D858D',
+  tunnel_other_casing: '#101311',
+  tunnel_minor_casing: '#101311',
+  tunnel_link_casing: '#101311',
+  tunnel_major_casing: '#101311',
+  tunnel_highway_casing: '#101311',
+  bridges_other: '#3A403C',
+  bridges_minor: '#4E5650',
+  bridges_link: '#9AA3AC',
+  bridges_major: '#9AA3AC',
+  bridges_highway: '#AFB7BF',
+  bridges_other_casing: '#0B0E0C',
+  bridges_minor_casing: '#0B0E0C',
+  bridges_link_casing: '#0B0E0C',
+  bridges_major_casing: '#0B0E0C',
+  bridges_highway_casing: '#0B0E0C',
   landcover: { grassland: '#202B21', barren: '#23241F', urban_area: '#202321', farmland: '#212A20', glacier: '#2B2F2D', scrub: '#212A21', forest: '#27482E' },
 };
 const NATURE_DAY = {
