@@ -62,6 +62,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .side-btn > svg { width: 22px; height: 22px; }
 .side-1 { top: calc(env(safe-area-inset-top) + 10px + var(--btn) + 12px); }
 .side-2 { top: calc(env(safe-area-inset-top) + 10px + 2 * (var(--btn) + 12px)); }
+.side-3 { top: calc(env(safe-area-inset-top) + 10px + 3 * (var(--btn) + 12px)); bottom: auto; } /* Pekka 15.12.: oma sijainti pikanappien alimmaiseksi */
 #btnSound[aria-pressed='false'] { color: var(--danger); }
 #btnSound.low { color: var(--accent, #FEB70C); }
 
