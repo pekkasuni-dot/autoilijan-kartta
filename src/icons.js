@@ -1,5 +1,4 @@
 import { drawDisc } from './pins.js';
-import { SIGN_GLYPHS, glyphFit } from './sign-glyphs.js';
 
 // Karttamerkit lajeittain (canvasilla piirretyt, sovelluksen omat; suni-ui ei sisällä karttamerkkejä).
 export const KIND_STYLE = {
@@ -16,12 +15,7 @@ export const KIND_STYLE = {
   caravan: { color: '#2E7DD7', glyph: '🚐', prio: 6, label: 'Matkailuvaunualue' },
 };
 
-// Huoltoaseman opastemerkki (Pekan valinta 10.12.2026): sininen neliö, valkoinen reunus ja polttoainemittari.
-const FUEL_SVG = (() => {
-  // Pekka 15.12.: kuvio jäljitetty opastemerkistä, sama sininen kuin karttamerkeissä.
-  const { s, cx, cy } = glyphFit('fuel', 21);
-  return `<svg class="fuel-sign" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="2.5" fill="#2E7DD7" stroke="#fff" stroke-width="1.2"/><path transform="translate(12 12) scale(${s.toFixed(5)}) translate(${-cx} ${-cy})" fill="#fff" fill-rule="evenodd" d="${SIGN_GLYPHS.fuel.d}"/></svg>`;
-})();
+// Pekka 15.12.: huoltoasemallakin pyöreä kuvake kuten muilla kohteilla (neliömerkki poistettu).
 
 function drawFuel(g, s) {
   const k = s / 24;
@@ -101,7 +95,6 @@ function discImage(kind, limit, type) {
 export function iconHtml(kind, it = null) {
   const type = it?.camType || 'speed';
   if (kind === 'camera' && !it?.limit && type !== 'signal') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
-  if (kind === 'fuel') return `<span class="kicon cam">${FUEL_SVG}</span>`;
   try {
     return `<span class="kicon cam pin"><img src="${discImage(kind in KIND_STYLE ? kind : 'disruption', it?.limit, type)}" alt=""></span>`;
   } catch {
