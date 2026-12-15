@@ -247,6 +247,8 @@ const ME_SVG = {
 
 const PITCH_3D = 55; // kallistus ajosuunta ylös -tilassa (asteina)
 const CLUSTER_UNTIL = 9; // tätä kauempaa (pienempi zoom) kohteet ryhmitellään lukumääräpalloiksi
+// Pekka 15.12.: koko Suomen näkymä sekava -> kamera- ja tietyöpallot vasta maakuntatasolta, sitä kauempaa vain ajokeli.
+const CLUSTER_FROM = 6.5;
 
 const FINLAND = [
   [19.0, 59.6],
@@ -289,7 +291,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     map.addSource('items', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, promoteId: 'key' });
     // Huonon ajokelin alueet (Pekka 15.12.): tasavärinen täyttö ilman viivoitusta ja selkeä reunaviiva; täyttö
     // himmenee lähemmäs zoomatessa, jotta tiet näkyvät ajozoomilla. Alueen keskellä pyöreä merkki (ei pisaraa).
-    const wx = drawCircleMark('weather', 40);
+    const wx = drawCircleMark('weather', 56);
     map.addImage('wx-mark', wx.data, { pixelRatio: wx.ratio });
     map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addSource('area-marks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -309,7 +311,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       id: 'area-mark',
       type: 'symbol',
       source: 'area-marks',
-      layout: { 'icon-image': 'wx-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.8, 12, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      // Pekka 15.12.: koko Suomen näkymässä selvästi isompi (56 px), ajozoomilla 40 px.
+      layout: { 'icon-image': 'wx-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 1, 7, 0.85, 12, 0.72], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
     });
     map.addLayer({
       id: 'item-lines',
@@ -375,6 +378,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         id: `${id}-c`,
         type: 'circle',
         source: id,
+        minzoom: CLUSTER_FROM,
         maxzoom: CLUSTER_UNTIL,
         filter: ['has', 'point_count'],
         paint: {
@@ -388,6 +392,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         id: `${id}-n`,
         type: 'symbol',
         source: id,
+        minzoom: CLUSTER_FROM,
         maxzoom: CLUSTER_UNTIL,
         filter: ['has', 'point_count'],
         layout: {
@@ -402,6 +407,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         id: `${id}-1`,
         type: 'symbol',
         source: id,
+        minzoom: CLUSTER_FROM,
         maxzoom: CLUSTER_UNTIL,
         filter: ['!', ['has', 'point_count']],
         layout: { 'icon-image': IMG, 'icon-size': 0.6, 'icon-anchor': 'bottom', 'icon-allow-overlap': true },
