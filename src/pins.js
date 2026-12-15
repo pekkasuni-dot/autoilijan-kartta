@@ -294,3 +294,29 @@ export function drawDisc(kind, { limit = 0, type = 'speed', px = 44 } = {}) {
   (GLYPH[kind] || GLYPH.disruption)(b.g);
   return done(b);
 }
+
+/** Pyöreä karttamerkki ilman kärkeä (huono ajokeli, Pekka 15.12.): valkoinen reunus, värillinen kiekko ja kuvio. */
+export function drawCircleMark(kind, px = 34) {
+  const ratio = 2;
+  const k = (px / W) * ratio;
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.round(W * k);
+  const g = c.getContext('2d');
+  g.scale(k, k);
+  g.shadowColor = 'rgba(0,0,0,0.55)';
+  g.shadowBlur = 3;
+  g.shadowOffsetY = 1.5;
+  g.beginPath();
+  g.arc(28, 28, 26, 0, Math.PI * 2);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.beginPath();
+  g.arc(28, 28, 22.4, 0, Math.PI * 2);
+  g.fillStyle = PIN_COLORS[kind] || PIN_COLORS.disruption;
+  g.fill();
+  g.translate(28, 28);
+  g.scale(1.18, 1.18);
+  (GLYPH[kind] || GLYPH.disruption)(g);
+  return done({ c, g, ratio });
+}
