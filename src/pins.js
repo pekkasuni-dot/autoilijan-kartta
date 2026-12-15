@@ -1,22 +1,25 @@
 import { A13_PATH, A13_CX, A13_CY } from './a13.js';
+import { SIGN_GLYPHS, glyphFit } from './sign-glyphs.js';
 // Karttamerkit Google Mapsin tapaan (Pekan mallikuva 10.12.2026): värillinen kiekko, valkoinen reuna ja pieni kärki
 // alhaalla. Kärki osoittaa kohteen paikkaan (icon-anchor bottom). Piirretään canvasille 56 x 66 -yksikön ruudukossa.
 const W = 56;
 const H = 62; // alareuna = pyöristetyn kärjen alin kohta (61,6), jotta icon-anchor bottom osuu tarkalleen kohteen paikkaan
+// Opastemerkkien sininen, sama kaikissa (levähdys, huolto, huoltoasema, leirintä, matkailuvaunu).
+export const SIGN_BLUE = '#2E7DD7';
 export const PIN_COLORS = {
   speed: '#FEB70C',
   signal: '#14B39A',
   user: '#E8304A',
-  fuel: '#1E64C8',
-  rest: '#2E7DD7',
-  services: '#2E7DD7',
+  fuel: SIGN_BLUE,
+  rest: SIGN_BLUE,
+  services: SIGN_BLUE,
   accident: '#E8304A',
   disruption: '#FF8C2B',
   jam: '#D8435E',
   roadwork: '#FFC23D',
   weather: '#FEB70C',
-  camp: '#2E9E5B',
-  caravan: '#2E9E5B',
+  camp: SIGN_BLUE,
+  caravan: SIGN_BLUE,
 };
 
 function base(color, px, disc = false) {
@@ -80,6 +83,16 @@ function sign(g, n) {
   g.fill();
   text(g, String(n), n > 99 ? 12.5 : 16, '#000', 1, 700);
 }
+const glyphPaths = {};
+function signGlyph(g, name, diag = 30) {
+  const { s, cx, cy } = glyphFit(name, diag);
+  g.save();
+  g.scale(s, s);
+  g.translate(-cx, -cy);
+  g.fillStyle = '#fff';
+  g.fill((glyphPaths[name] ||= new Path2D(SIGN_GLYPHS[name].d)), 'evenodd');
+  g.restore();
+}
 const GLYPH = {
   // Huono ajokeli (Pekan valinta 11.12.: keltainen kiekko, musta Liukas ajorata -kuvio, jäljitetty merkistä).
   weather(g) {
@@ -109,24 +122,9 @@ const GLYPH = {
       g.fill();
     }
   },
-  fuel(g) {
-    g.save();
-    g.scale(1.4, 1.4); // Pekka 10.12.: liian pieni ja ei keskellä -> isompi, pumppu+letku keskitetty
-    g.translate(-13.1, -13.05);
-    g.fillStyle = '#fff';
-    g.fill(new Path2D('M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z'));
-    g.fill(new Path2D('M5 19h12.5v1.6H5z'));
-    g.fillStyle = PIN_COLORS.fuel;
-    g.beginPath();
-    g.roundRect(8.3, 7.6, 6, 4, 0.6);
-    g.fill();
-    g.strokeStyle = '#fff';
-    g.lineWidth = 1.5;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.stroke(new Path2D('M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3'));
-    g.restore();
-  },
+  // Huoltoasema, huoltoalue, leirintä- ja matkailuvaunualue: suomalaisten opastemerkkien kuviot (Pekka 15.12.),
+  // valkoisina siniselle kiekolle. Lävistäjä 33–36 yksikköä, kuvio keskitetty rajojensa mukaan.
+  fuel: (g) => signGlyph(g, 'fuel', 33),
   // Levähdysalue: pöytä ja penkit (piknik), huoltoalue: kahvikuppi ja polttoaine-tippa.
   // Virallisen P-merkin mittasuhteet, mitattu Pekan mallikuvasta pikseleittäin (10.12.): leveys/korkeus 0,77,
   // varsi 25 % leveydestä, kupu 61 % korkeudesta, kuvun ylä- ja alaosa 15 % korkeudesta, oikea kylki paksumpi (20 %).
@@ -140,23 +138,7 @@ const GLYPH = {
       `M${X(431)} ${Y(1039)}H${X(501)}A${r} ${r} 0 0 1 ${X(501)} ${Y(1135)}H${X(431)}Z`), 'evenodd');
   },
   // Huoltoalue: kahvikuppi (Pekka 10.12.: pisara pois, kuppi isommaksi ja keskelle).
-  services(g) {
-    g.save();
-    g.scale(1.25, 1.25);
-    g.translate(4.7, -3.5); // kupin painopiste kiekon keskelle (Pekka 10.12.: oli liikaa vasemmalla)
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.roundRect(-12, -5, 13, 13, [0, 0, 4, 4]);
-    g.fill();
-    g.strokeStyle = '#fff';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.arc(2, 1.5, 3.2, -Math.PI / 2, Math.PI / 2);
-    g.stroke();
-    g.fillRect(-13, 10, 15, 2);
-    g.restore();
-  },
-
+  services: (g) => signGlyph(g, 'services', 35),
   // Suomalainen nopeusvalvontamerkki (keltainen neliö, musta kamera), sama kuin yläpalkissa (CAMERA_SIGN_SVG).
   camSign(g) {
     g.save();
@@ -190,37 +172,8 @@ const GLYPH = {
     g.fill(new Path2D('M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z'));
     g.restore();
   },
-  // Leirintäalue: teltta oviaukolla ja ristikkäisillä salkojen päillä (suomalaisen opastemerkin tapaan).
-  camp(g) {
-    g.fillStyle = '#fff';
-    g.fill(new Path2D('M0 -11 14 11H-14Z M0 -1 6.5 11H-6.5Z'), 'evenodd');
-    g.strokeStyle = '#fff';
-    g.lineWidth = 2;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(-4, -16); g.lineTo(1.5, -8.5);
-    g.moveTo(4, -16); g.lineTo(-1.5, -8.5);
-    g.stroke();
-    g.fillRect(-16, 10.5, 32, 2);
-  },
-  // Matkailuvaunualue: matkailuvaunu sivulta, ikkuna, ovi, pyörä ja vetoaisa.
-  caravan(g) {
-    g.save();
-    g.translate(-1.5, -1);
-    g.fillStyle = '#fff';
-    const body = new Path2D();
-    body.roundRect(-13, -10, 24, 17, [6, 3, 2, 2]);
-    g.fill(body);
-    g.fillStyle = PIN_COLORS.caravan;
-    g.beginPath(); g.roundRect(-9, -6, 8, 5, 1); g.fill();
-    g.beginPath(); g.roundRect(3, -6, 4.5, 11, 1); g.fill();
-    g.beginPath(); g.arc(-4, 8, 4.6, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff';
-    g.beginPath(); g.arc(-4, 8, 3.2, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(11, 5); g.lineTo(16.5, 5); g.stroke();
-    g.restore();
-  },
+  camp: (g) => signGlyph(g, 'camp', 34),
+  caravan: (g) => signGlyph(g, 'caravan', 34),
   accident: (g) => text(g, '!', 23, '#fff', 1, 900),
   disruption(g) {
     g.fillStyle = '#fff';

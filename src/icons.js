@@ -1,4 +1,5 @@
 import { drawDisc } from './pins.js';
+import { SIGN_GLYPHS, glyphFit } from './sign-glyphs.js';
 
 // Karttamerkit lajeittain (canvasilla piirretyt, sovelluksen omat; suni-ui ei sisällä karttamerkkejä).
 export const KIND_STYLE = {
@@ -9,21 +10,24 @@ export const KIND_STYLE = {
   roadwork: { color: '#FFC23D', glyph: '🚧', prio: 3, label: 'Tietyö' },
   rest: { color: '#2E7DD7', glyph: 'P', prio: 4, label: 'Levähdysalue' },
   services: { color: '#2E7DD7', glyph: 'H', prio: 4, label: 'Huoltoalue' },
-  fuel: { color: '#1E64C8', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
+  fuel: { color: '#2E7DD7', glyph: '⛽', prio: 5, label: 'Huoltoasema' },
   weather: { color: '#FEB70C', glyph: '⚠️', prio: 1, label: 'Huono ajokeli' },
-  camp: { color: '#2E9E5B', glyph: '⛺', prio: 6, label: 'Leirintäalue' },
-  caravan: { color: '#2E9E5B', glyph: '🚐', prio: 6, label: 'Matkailuvaunualue' },
+  camp: { color: '#2E7DD7', glyph: '⛺', prio: 6, label: 'Leirintäalue' },
+  caravan: { color: '#2E7DD7', glyph: '🚐', prio: 6, label: 'Matkailuvaunualue' },
 };
 
 // Huoltoaseman opastemerkki (Pekan valinta 10.12.2026): sininen neliö, valkoinen reunus ja polttoainemittari.
-const FUEL_SVG =
-  '<svg class="fuel-sign" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="2.5" fill="#1E64C8" stroke="#fff" stroke-width="1.2"/><g transform="translate(1.2 .2) scale(.9)"><path d="M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z" fill="#fff"/><rect x="8.3" y="7.6" width="6" height="4" rx=".6" fill="#1E64C8"/><path d="M5 19h12.5v1.6H5z" fill="#fff"/><path d="M16.5 9.5h1.4a1 1 0 0 1 1 1v6a1.2 1.2 0 0 0 2.4 0V9.8l-2-2.3" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
+const FUEL_SVG = (() => {
+  // Pekka 15.12.: kuvio jäljitetty opastemerkistä, sama sininen kuin karttamerkeissä.
+  const { s, cx, cy } = glyphFit('fuel', 21);
+  return `<svg class="fuel-sign" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="2.5" fill="#2E7DD7" stroke="#fff" stroke-width="1.2"/><path transform="translate(12 12) scale(${s.toFixed(5)}) translate(${-cx} ${-cy})" fill="#fff" fill-rule="evenodd" d="${SIGN_GLYPHS.fuel.d}"/></svg>`;
+})();
 
 function drawFuel(g, s) {
   const k = s / 24;
   g.save();
   g.scale(k, k);
-  g.fillStyle = '#1E64C8';
+  g.fillStyle = '#2E7DD7';
   g.strokeStyle = '#fff';
   g.lineWidth = 1.2;
   g.beginPath();
@@ -35,7 +39,7 @@ function drawFuel(g, s) {
   g.fillStyle = '#fff';
   g.fill(new Path2D('M7 5.5h8.5a1 1 0 0 1 1 1V19H6V6.5a1 1 0 0 1 1-1z'));
   g.fill(new Path2D('M5 19h12.5v1.6H5z'));
-  g.fillStyle = '#1E64C8';
+  g.fillStyle = '#2E7DD7';
   g.beginPath();
   g.roundRect(8.3, 7.6, 6, 4, 0.6);
   g.fill();
