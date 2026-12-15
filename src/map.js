@@ -294,7 +294,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     const wx = drawCircleMark('weather', 56);
     map.addImage('wx-mark', wx.data, { pixelRatio: wx.ratio });
     map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-    map.addSource('area-marks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    // Pekka 15.12.: varoitus koko Suomessa = kymmeniä palloja -> lähekkäiset pallot yhdistetään yhdeksi (ryhmittely).
+    map.addSource('area-marks', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 100, clusterMaxZoom: 10 });
     map.addLayer({
       id: 'area-fill',
       type: 'fill',
@@ -312,7 +313,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       type: 'symbol',
       source: 'area-marks',
       // Pekka 15.12.: koko Suomen näkymässä selvästi isompi (56 px), ajozoomilla 40 px.
-      layout: { 'icon-image': 'wx-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 1, 7, 0.85, 12, 0.72], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      layout: { 'icon-image': 'wx-mark', 'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 1, 7, 0.85, 12, 0.72],
+        'icon-allow-overlap': true, 'icon-ignore-placement': true },
     });
     map.addLayer({
       id: 'item-lines',
@@ -445,7 +447,15 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     });
     map.on('click', 'area-mark', (e) => {
       if (map.queryRenderedFeatures(e.point, { layers: ['item-icons', 'cl-cam-c', 'cl-oth-c'].filter((l) => map.getLayer(l)) }).length) return;
-      onPick?.(e.features[0]?.properties?.key);
+      const f = e.features[0];
+      if (f?.properties?.cluster_id != null) {
+        // Yhdistetty pallo: lähennetään, kunnes varoitukset erottuvat.
+        Promise.resolve(map.getSource('area-marks').getClusterExpansionZoom(f.properties.cluster_id))
+          .then((z) => map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(z, 11), duration: 400 }))
+          .catch(() => {});
+        return;
+      }
+      onPick?.(f?.properties?.key);
     });
     map.on('click', 'item-lines-hit', (e) => {
       if (map.queryRenderedFeatures(e.point, { layers: ['item-icons'] }).some((f) => isBig(f.properties.key))) return;
@@ -637,7 +647,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         map.getSource('areas')?.setData({ type: 'FeatureCollection', features: areas });
         map.getSource('area-marks')?.setData({
           type: 'FeatureCollection',
-          features: areaItems.map((it) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [it.pts[0][1], it.pts[0][0]] }, properties: { key: it.key } })),
+          features: areaItems.map((it) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [it.pts[0][1], it.pts[0][0]] }, properties: { key: it.key} })),
         });
         const pts = features.filter((f) => f.geometry.type === 'Point');
         map.getSource('cl-cam')?.setData({ type: 'FeatureCollection', features: pts.filter((f) => f.properties.kind === 'camera') });
