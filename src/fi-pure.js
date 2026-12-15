@@ -65,6 +65,17 @@ const IMPACT_RE = /(suljettu|pysäyt|ohjataan|kiertotie|kapea|kaista|liikenneval
 // Rajoitukset, jotka eivät yksin tee tietyöstä varoitettavaa (nopeus- ja mittarajoitukset).
 const MINOR_RESTRICTION = /^(speed_?limit|speedlimit|weight|height|width|length|axle|max_?)/;
 
+// Talvikausi (Pekka 15.12.: kesätyömaat ovat talvella tauolla, vaikka ilmoitus on auki): 15.10.–15.4. tietyöstä
+// varoitetaan vain, jos tie tai kaista on suljettu tai käytössä liikennevalot, kiertotie tai saattoajo.
+const HARD_TYPE = /(closed|closure|traffic_?light|signal|detour|diversion|escort|convoy|stop|alternat)/;
+const HARD_RE = /(suljettu|liikennevalo|kiertotie|ohjataan|saatto|pysäyt|vuorottai)/i;
+export function isWinter(now) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', month: 'numeric', day: 'numeric' }).formatToParts(new Date(now));
+  const m = Number(parts.find((p) => p.type === 'month')?.value);
+  const d = Number(parts.find((p) => p.type === 'day')?.value);
+  return m > 10 || m < 4 || (m === 10 && d >= 15) || (m === 4 && d < 15);
+}
+
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 /** Suomen aika: { day: 0–6 (su = 0), min: minuutit vuorokauden alusta }. */
 export function helsinkiNow(now) {
@@ -101,9 +112,10 @@ const activeAt = (tad, now) => {
 
 /**
  * Haittaako tietyö liikennettä juuri nyt (v1-määrittely: tietyöstä varoitetaan vain silloin).
- * Palauttaa true tai syyn, miksi ohitetaan ('ei-vaihetta-nyt', 'ei-tyoaikaa', 'ei-haittaa').
+ * Palauttaa true tai syyn, miksi ohitetaan ('ei-vaihetta-nyt', 'ei-tyoaikaa', 'ei-haittaa', 'talvi-ei-sulkua').
  */
 export function roadworkImpacts(a, text, now = Date.now()) {
+  const winter = isWinter(now);
   const phases = Array.isArray(a?.roadWorkPhases) ? a.roadWorkPhases : [];
   if (phases.length) {
     const inTime = phases.filter((ph) => activeAt(ph?.timeAndDuration, now));
@@ -111,21 +123,26 @@ export function roadworkImpacts(a, text, now = Date.now()) {
     const working = inTime.filter((ph) => inWorkingHours(ph?.workingHours, now));
     if (!working.length) return 'ei-tyoaikaa';
     let known = false;
+    let impact = false;
     for (const ph of working) {
       const sev = norm(ph?.severity);
       if (sev) known = true;
-      if (sev === 'high' || sev === 'highest') return true;
+      if (sev === 'high' || sev === 'highest') impact = true;
       for (const r of Array.isArray(ph?.restrictions) ? ph.restrictions : []) {
         known = true;
         const t = norm(r?.type).replace(/ /g, '_');
-        if (t && !MINOR_RESTRICTION.test(t)) return true;
-        if (!t && IMPACT_RE.test(r?.restriction?.name || '')) return true;
+        const name = r?.restriction?.name || '';
+        if (winter && ((t && HARD_TYPE.test(t)) || HARD_RE.test(name))) return true;
+        if (t && !MINOR_RESTRICTION.test(t)) impact = true;
+        if (!t && IMPACT_RE.test(name)) impact = true;
       }
     }
+    if (impact) return winter ? (HARD_RE.test(text) ? true : 'talvi-ei-sulkua') : true;
     if (known) return 'ei-haittaa';
   }
-  const names = (a?.features || []).map((f) => f?.name || '').join(' ');
-  return IMPACT_RE.test(`${names} ${text}`) ? true : 'ei-haittaa';
+  const names = `${(a?.features || []).map((f) => f?.name || '').join(' ')} ${text}`;
+  if (!IMPACT_RE.test(names)) return 'ei-haittaa';
+  return winter && !HARD_RE.test(names) ? 'talvi-ei-sulkua' : true;
 }
 
 /** Tiedotteen tekstit näytettäväksi (otsikko, sijainti, kommentti, ominaisuudet). */
