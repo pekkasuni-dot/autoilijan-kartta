@@ -42,6 +42,23 @@ export function parsePlaces(fc) {
         end: null,
         source: 'OpenStreetMap',
       });
+    } else if (p.laji === 'leirintaalue' || p.laji === 'matkailuvaunualue') {
+      const kind = p.laji === 'leirintaalue' ? 'camp' : 'caravan';
+      places.push({
+        key: `osm:${p.osm || f.id}`,
+        kind,
+        pts: [[lat, lon]],
+        bearing: null,
+        road: null,
+        name: p.nimi || null,
+        title: p.nimi || (kind === 'camp' ? 'Leirintäalue' : 'Matkailuvaunualue'),
+        text: p.aukiolo ? `Auki: ${p.aukiolo}` : '',
+        hours: p.aukiolo || null,
+        www: typeof p.www === 'string' && /^https?:\/\//.test(p.www) ? p.www : null,
+        start: null,
+        end: null,
+        source: 'OpenStreetMap',
+      });
     } else if (p.laji === 'levahdysalue' || p.laji === 'huoltoalue') {
       const kind = p.laji === 'levahdysalue' ? 'rest' : 'services';
       const services = (p.palvelut || []).map((x) => PALVELU[x]).filter(Boolean);

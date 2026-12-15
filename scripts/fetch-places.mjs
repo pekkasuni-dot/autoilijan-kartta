@@ -21,7 +21,8 @@ node(r.r)->.rn;
 way(around.cams:35)["highway"]["maxspeed"]->.w;
 nwr["highway"~"^(rest_area|services)$"](area.fi)->.p;
 nwr["amenity"~"^(toilets|fuel|restaurant|fast_food|cafe)$"](area.fi)->.a;
-(.c; .r; .rn; .p; .a;);
+nwr["tourism"~"^(camp_site|caravan_site)$"](area.fi)->.t;
+(.c; .r; .rn; .p; .a; .t;);
 out body center qt;
 .w out tags geom qt;`;
 
@@ -259,6 +260,26 @@ export function build(osm, now = new Date()) {
     if (nimi) props.nimi = nimi.slice(0, 80);
     if (t.brand) props.ketju = t.brand.trim().slice(0, 40);
     if (t.opening_hours) props.aukiolo = t.opening_hours.trim().slice(0, 120);
+    feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: props });
+  }
+  // Leirintä- ja matkailuvaunualueet (tourism=camp_site|caravan_site, Pekka 15.12.). Autoilijalle vain nimetyt,
+  // julkiset alueet: retkeilyn telttapaikat (backcountry, camp_site=basic) ja yksityiset ohitetaan.
+  const camps = [];
+  for (const e of [...els].sort((x, y) => (x.type === 'node') - (y.type === 'node'))) {
+    const t = e.tags || {};
+    if (t.tourism !== 'camp_site' && t.tourism !== 'caravan_site') continue;
+    if (t.backcountry === 'yes' || t.camp_site === 'basic' || /^(private|no)$/.test(t.access || '')) continue;
+    const nimi = (t['name:fi'] || t.name || '').trim();
+    if (!nimi) continue;
+    const p = where(e);
+    if (!p) continue;
+    const [lat, lon] = p;
+    const laji = t.tourism === 'camp_site' ? 'leirintaalue' : 'matkailuvaunualue';
+    if (camps.some((a) => a.laji === laji && dist(lat, lon, a.lat, a.lon) < 150)) continue;
+    camps.push({ lat, lon, laji });
+    const props = { laji, osm: `${e.type}/${e.id}`, nimi: nimi.slice(0, 80) };
+    if (t.opening_hours) props.aukiolo = t.opening_hours.trim().slice(0, 120);
+    if (t.website || t['contact:website']) props.www = (t.website || t['contact:website']).trim().slice(0, 200);
     feats.push({ type: 'Feature', geometry: pt(lat, lon), properties: props });
   }
   feats.forEach((f, i) => (f.id = i + 1));

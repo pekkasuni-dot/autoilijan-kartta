@@ -15,6 +15,8 @@ export const PIN_COLORS = {
   jam: '#D8435E',
   roadwork: '#FFC23D',
   weather: '#FEB70C',
+  camp: '#2E9E5B',
+  caravan: '#2E9E5B',
 };
 
 function base(color, px, disc = false) {
@@ -186,6 +188,37 @@ const GLYPH = {
     g.stroke();
     g.fillStyle = '#111';
     g.fill(new Path2D('M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z'));
+    g.restore();
+  },
+  // Leirintäalue: teltta oviaukolla ja ristikkäisillä salkojen päillä (suomalaisen opastemerkin tapaan).
+  camp(g) {
+    g.fillStyle = '#fff';
+    g.fill(new Path2D('M0 -11 14 11H-14Z M0 -1 6.5 11H-6.5Z'), 'evenodd');
+    g.strokeStyle = '#fff';
+    g.lineWidth = 2;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-4, -16); g.lineTo(1.5, -8.5);
+    g.moveTo(4, -16); g.lineTo(-1.5, -8.5);
+    g.stroke();
+    g.fillRect(-16, 10.5, 32, 2);
+  },
+  // Matkailuvaunualue: matkailuvaunu sivulta, ikkuna, ovi, pyörä ja vetoaisa.
+  caravan(g) {
+    g.save();
+    g.translate(-1.5, -1);
+    g.fillStyle = '#fff';
+    const body = new Path2D();
+    body.roundRect(-13, -10, 24, 17, [6, 3, 2, 2]);
+    g.fill(body);
+    g.fillStyle = PIN_COLORS.caravan;
+    g.beginPath(); g.roundRect(-9, -6, 8, 5, 1); g.fill();
+    g.beginPath(); g.roundRect(3, -6, 4.5, 11, 1); g.fill();
+    g.beginPath(); g.arc(-4, 8, 4.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(-4, 8, 3.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(11, 5); g.lineTo(16.5, 5); g.stroke();
     g.restore();
   },
   accident: (g) => text(g, '!', 23, '#fff', 1, 900),

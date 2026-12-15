@@ -102,7 +102,7 @@ const DEFAULT_PREFS = {
   gpsWarn: true, // varoitus, kun GPS-signaali katoaa ajon aikana
   voiceVolume: 1, // varoitusten voimakkuus suhteessa puhelimen äänenvoimakkuuteen
   northUp: false, // kartta pohjoinen ylös (muuten kulkusuunta ylös)
-  restTypes: { rest: true, services: true, fuel: true },
+  restTypes: { rest: true, services: true, fuel: true, camp: true },
   signal: true, // liikennevalokamerat (OSM enforcement=traffic_signals)
   haptics: true, // värinäpalaute (vain sovelluksessa)
   meIcon: 'arrow', // oman sijainnin merkki: arrow | car | dot
@@ -112,7 +112,8 @@ prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
 const savePrefs = () => ls.set('prefs', prefs);
 // Varoitetaanko lajista: onnettomuus ja häiriö samalla kytkimellä, levähdys- ja huoltoalue samalla.
 const enabledKind = (k) => (k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
-const shownKind = (k) => (k === 'rest' || k === 'services' || k === 'fuel' ? prefs.restTypes[k] : true);
+// Leirintä- ja matkailuvaunualueet yhdellä kytkimellä (Pekka 15.12.).
+const shownKind = (k) => (k === 'caravan' ? prefs.restTypes.camp : k === 'rest' || k === 'services' || k === 'fuel' || k === 'camp' ? prefs.restTypes[k] : true);
 const fixedDistance = () => prefs.warnDist || null;
 
 // ---------- Tila ----------
@@ -578,8 +579,8 @@ function renderNext() {
     return;
   }
   $('nextIcon').innerHTML = iconHtml(it.kind); // yläpalkissa kamera aina suomalaisena kameramerkkinä (Pekka 10.12.)
-  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Kamera') : it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel' ? it.title : KIND_STYLE[it.kind]?.label || it.title;
-  const place = it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel';
+  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Kamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
   if (it.kind === 'camera' && it.limit) $('nextSub').innerHTML = `<span class="mini-sign">${it.limit}</span>valvoo${roadTxt(it) ? ` · ${esc(roadTxt(it))}` : ''}`;
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
@@ -638,8 +639,8 @@ function renderAhead(force) {
     ? `<div class="rows">${rows
         .map(
           ({ item, d }) => `<div class="row" data-key="${esc(item.key)}">${iconHtml(item.kind, item)}<div class="grow"><b>${esc(
-            item.kind === 'camera' ? 'Nopeuskamera' : ['rest', 'services', 'fuel'].includes(item.kind) ? item.title : KIND_STYLE[item.kind]?.label,
-          )}</b><small>${esc([roadTxt(item), ['camera', 'rest', 'services', 'fuel'].includes(item.kind) ? item.text.split('\n')[0] : item.title].filter(Boolean).join(' · '))}</small></div><span class="dist">${showDist(d)}</span></div>`,
+            item.kind === 'camera' ? 'Nopeuskamera' : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(item.kind) ? item.title : KIND_STYLE[item.kind]?.label,
+          )}</b><small>${esc([roadTxt(item), ['camera', 'rest', 'services', 'fuel', 'camp', 'caravan'].includes(item.kind) ? item.text.split('\n')[0] : item.title].filter(Boolean).join(' · '))}</small></div><span class="dist">${showDist(d)}</span></div>`,
         )
         .join('')}</div><p class="hint">Kohteet samassa suunnassa ${LIST_M / 1000} km:n matkalla. Napauta riviä, kun auto on pysähtynyt.</p>`
     : `<p class="empty">${isDriving() ? (S.lastLoc ? 'Ei kohteita edessä 30 km:n matkalla.' : 'Odotetaan sijaintia…') : 'Ajo ei ole käynnissä.'}</p>`;
@@ -768,7 +769,7 @@ function menuTabHtml(tab) {
       grp('Ajo', sw('autoStart', prefs.autoStart, 'Käynnisty automaattisesti') + sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä') + sw('gpsWarn', prefs.gpsWarn, 'GPS-katkovaroitus'), 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 minuutin pysähdyksen jälkeen.')
     );
   if (tab === 'map')
-    return grp('Kartta', pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat'));
+    return grp('Kartta', pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat') + sw('rt-camp', prefs.restTypes.camp, 'Leirintä- ja matkailuvaunualueet'));
   return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja ja lähteet') + navRow('dev', 'Kehittäjä'));
 }
 

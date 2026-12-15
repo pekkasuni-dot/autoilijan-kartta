@@ -13,6 +13,8 @@ const LABEL = {
   services: 'Huoltoalue',
   fuel: 'Huoltoasema',
   weather: 'Huono ajokeli',
+  camp: 'Leirintäalue',
+  caravan: 'Matkailuvaunualue',
 };
 
 // Työvaiheiden rajoitustyypit (Digitraffic, englanniksi) -> lyhyt suomenkielinen lappu. null = ei lappua.
@@ -143,7 +145,7 @@ export function detailModel(it, { distTxt = '', now = Date.now(), here = null } 
     rows.push(['Valvontasuunta', it.bearing != null ? `Ajo ${compassFi(it.bearing)}` : it.camType === 'user' ? 'Molemmat suunnat' : 'Ei tiedossa (varoitus molempiin suuntiin)']);
     if (it.winter != null && it.summer != null && it.winter !== it.summer) rows.push(['Talvella', `${it.winter} km/h (kesällä ${it.summer})`]);
     rows.push(['Tyyppi', it.camType === 'signal' ? 'Liikennevalojen valvonta' : it.camType === 'user' ? 'Oma merkintä' : 'Nopeusvalvonta']);
-  } else if (it.kind === 'rest' || it.kind === 'services' || it.kind === 'fuel') {
+  } else if (['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind)) {
     title = it.title || label;
     if (it.title && it.title !== label) subParts.push(label);
     for (const s of it.services || []) chips.push(s.charAt(0).toUpperCase() + s.slice(1));

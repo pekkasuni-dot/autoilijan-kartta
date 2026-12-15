@@ -28,6 +28,8 @@ export const KINDS = {
   rest: { advance: 10000, remind: 1000, prio: 4, label: 'Levähdysalue' },
   services: { advance: 10000, remind: 1000, prio: 4, label: 'Huoltoalue' },
   fuel: { advance: 5000, remind: 0, prio: 5, label: 'Huoltoasema' },
+  camp: { advance: 5000, remind: 0, prio: 6, label: 'Leirintäalue' },
+  caravan: { advance: 5000, remind: 0, prio: 6, label: 'Matkailuvaunualue' },
 };
 
 /** Puhuttava etäisyys: alle 1 km sadoissa metreissä, sitten kilometreinä. */
@@ -62,6 +64,9 @@ export function phraseFor(item, d) {
       const what = item.kind === 'rest' ? 'Levähdysalue' : 'Huoltoalue';
       return `${what} ${km} päässä${item.name ? `, ${item.name}` : ''}.`;
     }
+    case 'camp':
+    case 'caravan':
+      return `${item.kind === 'camp' ? 'Leirintäalue' : 'Matkailuvaunualue'} ${km} päässä${item.name ? `, ${item.name}` : ''}.`;
     case 'fuel':
       return `Huoltoasema ${km} päässä${item.name ? `, ${item.name}` : ''}.`;
     default:

@@ -83,3 +83,19 @@ test('kameran ajosuunta omista tageista: forward/backward tien mukaan, asteet = 
   assert.equal(camDriveDir({ direction: 'abc' }, 61.0, 25.0001, roads), null);
   assert.equal(camDriveDir({}, 61.0, 25.0001, roads), null);
 });
+
+test('leirintä- ja matkailuvaunualueet: vain nimetyt ja julkiset', () => {
+  const fc = build({ elements: [
+    { type: 'way', id: 20, center: { lat: 65.0, lon: 25.5 }, tags: { tourism: 'camp_site', name: 'Nallikari Camping', website: 'https://example.fi' } },
+    { type: 'node', id: 21, lat: 65.0003, lon: 25.5, tags: { tourism: 'camp_site', name: 'Nallikari' } },
+    { type: 'node', id: 22, lat: 65.1, lon: 25.5, tags: { tourism: 'camp_site', name: 'Laavu', backcountry: 'yes' } },
+    { type: 'node', id: 23, lat: 65.2, lon: 25.5, tags: { tourism: 'camp_site' } },
+    { type: 'node', id: 24, lat: 65.3, lon: 25.5, tags: { tourism: 'caravan_site', name: 'Vaunualue', opening_hours: 'May-Sep' } },
+  ] }, new Date('2026-12-15T00:00:00Z'));
+  assert.deepEqual(fc.features.map((f) => f.properties), [
+    { laji: 'leirintaalue', osm: 'way/20', nimi: 'Nallikari Camping', www: 'https://example.fi' },
+    { laji: 'matkailuvaunualue', osm: 'node/24', nimi: 'Vaunualue', aukiolo: 'May-Sep' },
+  ]);
+  const p = parsePlaces(fc).places;
+  assert.deepEqual(p.map((x) => [x.kind, x.title]), [['camp', 'Nallikari Camping'], ['caravan', 'Vaunualue']]);
+});
