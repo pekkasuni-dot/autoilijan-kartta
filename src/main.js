@@ -589,9 +589,12 @@ function renderNext() {
 function renderSound() {
   $('btnSound').setAttribute('aria-pressed', String(prefs.sound));
   const low = prefs.sound && S.lowVol != null;
-  $('btnSound').classList.toggle('low', low);
-  $('soundIco').textContent = prefs.sound ? (low ? '🔈' : '🔊') : '🔇';
-  $('soundTxt').textContent = prefs.sound ? (low ? `Hiljaa ${S.lowVol}\u00a0%` : 'Äänet') : 'Mykistetty';
+  const b = $('btnSound');
+  b.classList.toggle('low', low);
+  // Kaiutin: päällä kaksi aaltoa, hiljainen ääni keltaisena yhdellä aallolla, mykistetty punaisena ruksilla.
+  const waves = !prefs.sound ? '<path d="m16 9.5 5 5M21 9.5l-5 5"/>' : low ? '<path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/>' : '<path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/>';
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5h3.5L11.5 6v12L7 14.5H3.5z" fill="currentColor"/>${waves}</svg>`;
+  b.setAttribute('aria-label', !prefs.sound ? 'Äänet pois' : low ? `Äänet päällä, puhelimen ääni ${S.lowVol}\u00a0%` : 'Äänet päällä');
 }
 
 export function render() {
@@ -960,6 +963,7 @@ async function boot() {
     savePrefs();
     log('prefs', { sound: prefs.sound });
     renderSound();
+    flash(prefs.sound ? 'Äänet päällä.' : 'Äänet pois. Varoitukset näkyvät vain ruudulla.', 3000, 'volume');
   };
   $('btnMark').onclick = markCam;
   $('flash').onclick = hideFlash;

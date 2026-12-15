@@ -7,7 +7,7 @@
   --on-accent: #011230;
   --auto-blue: #009df9;
   --auto-cyan: #02ddfb;
-  --bar-h: 76px;
+  --bar-h: 0px; /* alapalkki poistettu 15.12., napit valikkonapin alla */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; color: var(--ink); font-family: var(--font-sans); -webkit-user-select: none; user-select: none; }
@@ -39,7 +39,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
   transform: translateY(-24px); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
 .flash.show { transform: none; opacity: 1; }
 .flash[hidden] { display: none; }
-#btnSound.low #soundTxt { color: var(--accent, #FEB70C); }
 .flash svg { flex: none; width: 24px; height: 24px; color: var(--auto-cyan, #02DDFB); }
 
 .credit { position: fixed; z-index: 4; left: 8px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 8px);
@@ -52,18 +51,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .map-btn { position: fixed; z-index: 5; right: 14px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
   width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0; display: grid; place-items: center; color: var(--ink); }
 
-/* Alapalkki: kaksi isoa painiketta (>= 60 pt) ja valikko */
-.bar { position: fixed; z-index: 6; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 10px);
-  display: flex; gap: 10px; height: var(--bar-h); }
-.big { flex: 1; min-height: 64px; border-radius: 22px; border: var(--glass-border); background: var(--glass-bg-solid);
-  color: var(--ink); font: 600 19px/1 var(--font-sans); box-shadow: var(--glass-shadow); -webkit-tap-highlight-color: transparent; }
-.big:active { transform: scale(0.97); }
 /* Pyöreät karttanapit suni-uin mitoin kuten Eräkartoissa: --btn 44 px, kuvake --ico 20 px, 10 px yläreunasta, 14 px sivusta. */
 .menu-btn { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top) + 10px); right: 14px;
   width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0;
   display: grid; place-items: center; color: var(--ink); }
 .menu-btn > svg, .map-btn > svg { width: var(--ico); height: var(--ico); }
-.big[aria-pressed='false'] { color: var(--danger); }
+/* Valikkonapin alla pystyrivissä (Pekka 15.12.): Merkitse kamera, Äänet. */
+.side-btn { position: fixed; z-index: 6; right: 14px; width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn);
+  padding: 0; display: grid; place-items: center; color: var(--ink); }
+.side-btn > svg { width: 22px; height: 22px; }
+.side-1 { top: calc(env(safe-area-inset-top) + 10px + var(--btn) + 12px); }
+.side-2 { top: calc(env(safe-area-inset-top) + 10px + 2 * (var(--btn) + 12px)); }
+#btnSound[aria-pressed='false'] { color: var(--danger); }
+#btnSound.low { color: var(--accent, #FEB70C); }
 
 /* Oma sijainti */
 .me[data-icon='dot'] { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }

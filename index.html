@@ -12,6 +12,9 @@
     <!-- Seuraava varoitus (ylhäällä). Ei painettavaa ajon aikana. -->
     <!-- Valikko oikeassa yläkulmassa kuten revontuli- ja eräkarttasovelluksissa (Pekka 9.12.). -->
     <button id="btnMenu" class="gbtn menu-btn" aria-label="Valikko"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+    <!-- Valikkonapin alla (Pekka 15.12.): kameran merkintä ja äänet päälle/pois. Alapalkki poistettiin. -->
+    <button id="btnMark" class="gbtn side-btn side-1" aria-label="Merkitse kamera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8.5" width="12.5" height="10" rx="2"/><path d="m15 12 5-3v9l-5-3"/><path d="M18.5 1.8v5.4M15.8 4.5h5.4" stroke-width="2.2"/></svg></button>
+    <button id="btnSound" class="gbtn side-btn side-2" aria-pressed="true" aria-label="Äänet"></button>
     <div id="next" class="next" aria-live="polite">
       <span id="nextIcon"></span>
       <div class="next-txt"><b id="nextTitle">Ei varoituksia edessä</b><small id="nextSub"></small></div>
@@ -38,12 +41,6 @@
     <!-- Lähdemerkintä (Pekka 12.12., OSMF:n ohje): näkyy käynnistyessä, painuu 5 s jälkeen tai karttaa liikutettaessa
          pieneksi i-napiksi. Napautus näyttää tekstin, toinen napautus avaa Tietoja ja lähteet. -->
     <button id="credit" class="credit" aria-label="Tietoja ja lähteet"><span class="credit-i">i</span><span id="creditTxt" class="credit-txt">© OpenStreetMap · Fintraffic · Ilmatieteen laitos</span></button>
-
-    <!-- Alhaalla kaksi isoa painiketta ja valikko. Edessä-nappi poistettiin 9.12. (Pekka); tilalle puuttuvan kameran merkintä. -->
-    <nav class="bar">
-      <button id="btnSound" class="big" aria-pressed="true"><span id="soundIco">🔊</span> <span id="soundTxt">Äänet</span></button>
-      <button id="btnMark" class="big">📷 Merkitse kamera</button>
-    </nav>
 
     <!-- Alaikkuna (suni-ui .sheet): Edessä-lista, valikko, kohteen tiedot, kehittäjä. -->
     <section id="sheet" class="sheet glass" hidden>
