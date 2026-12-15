@@ -33,7 +33,7 @@ test('tiedotteet: laji, tie, ohitukset', () => {
     },
     NOW,
   );
-  // Joulukuussa päällystystyö (vain vakava haitta, ei sulkua) jää pois talvisäännöllä, kaistasulku jää.
+  // Joulukuussa päällystystyö (vain vakava haitta, alku tuntematon) on talvitauolla, kaistasulku jää.
   assert.deepEqual(items.map((i) => i.kind), ['accident', 'accident', 'disruption', 'roadwork']);
   assert.equal(items[0].road, 4);
   assert.equal(items[0].start, Date.parse('2026-12-07T10:00:00Z'));
@@ -118,13 +118,16 @@ test('tietyöt: vaihe, työaika, tuleva ja pelkkä nopeusrajoitus', async () => 
   assert.equal(roadworkImpacts(onlySpeed, 'Nopeusrajoitus 50 km/h', T), 'ei-haittaa');
   const lane = { roadWorkPhases: [{ severity: 'low', restrictions: [{ type: 'SINGLE_LANE_CLOSED' }] }] };
   assert.equal(roadworkImpacts(lane, '', T), true);
-  // Talvi (Pekka 15.12.): pelkkä vakava haitta tai kavennus ei riitä, sulku tai liikennevalot riittää.
-  const hi = { roadWorkPhases: [{ severity: 'high' }] };
-  assert.equal(roadworkImpacts(hi, 'Kaistan kavennus', T), 'talvi-ei-sulkua');
-  assert.equal(roadworkImpacts({ roadWorkPhases: [{ severity: 'low', restrictions: [{ type: 'LANE_NARROWING' }] }] }, '', T), 'talvi-ei-sulkua');
-  assert.equal(roadworkImpacts({ roadWorkPhases: [{ severity: 'low', restrictions: [{ type: 'TRAFFIC_LIGHTS' }] }] }, '', T), true);
-  assert.equal(roadworkImpacts(hi, 'Tie suljettu, kiertotie', T), true);
-  assert.equal(roadworkImpacts(hi, '', Date.parse('2026-06-10T10:00:00Z')), true);
+  // Talvi (Pekka 15.12.): kesältä jatkuva vaihe (ph alkaa 1.5.) näkyy vain fyysisellä sululla tai liikennevaloilla;
+  // saattoajo, kiertotie ja kavennus ovat tauolla. Talvella alkanut vaihe noudattaa tavallisia sääntöjä.
+  const old = (restrictions, sev = 'low') => ({ roadWorkPhases: [{ severity: sev, restrictions, timeAndDuration: { startTime: '2026-05-01T00:00:00Z' } }] });
+  assert.equal(roadworkImpacts(old([], 'high'), 'Kaistan kavennus', T), 'talvi-tauko');
+  assert.equal(roadworkImpacts(old([{ type: 'LANE_NARROWING' }]), '', T), 'talvi-tauko');
+  assert.equal(roadworkImpacts(old([{ type: 'ESCORT' }]), 'Saattoajo', T), 'talvi-tauko');
+  assert.equal(roadworkImpacts(old([{ type: 'TRAFFIC_LIGHTS' }]), '', T), true);
+  assert.equal(roadworkImpacts(old([{ type: 'ESCORT' }]), 'Tie suljettu', T), true);
+  assert.equal(roadworkImpacts({ roadWorkPhases: [{ severity: 'high', timeAndDuration: { startTime: '2026-12-01T00:00:00Z' } }] }, '', T), true);
+  assert.equal(roadworkImpacts(old([], 'high'), '', Date.parse('2026-06-10T10:00:00Z')), true);
   const skipped = {};
   const items = parseMessages({ features: [ann('road work', 'Tuleva', { timeAndDuration: { startTime: '2026-12-20T00:00:00Z' }, roadWorkPhases: [{ severity: 'high', restrictions: [{ type: 'ROAD_CLOSED' }] }] })] }, T, skipped);
   assert.equal(items.length, 0);
