@@ -604,11 +604,14 @@ export function render() {
 
 // ---------- Alaikkuna ----------
 let sheetMode = null;
+const FULL_SHEETS = new Set(['menu', 'usercams', 'about', 'dev']);
 const stack = [];
 function openSheet(mode, title, html, { back = false } = {}) {
   if (!back) stack.length = 0;
   else if (sheetMode) stack.push(sheetMode);
   sheetMode = mode;
+  // Valikko ja sen alasivut täysikokoisina kuten Revontulessa (Pekka 15.12.): koko pysyy, vaikka sisältöä on vähän.
+  $('sheet').classList.toggle('full', FULL_SHEETS.has(mode));
   $('sheetTitle').textContent = title;
   $('sheetBody').innerHTML = html;
   $('sheetBack').hidden = !stack.length;
