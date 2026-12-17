@@ -19,7 +19,7 @@ import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
 import { weatherAt, areaAt } from './weather-pure.js';
 import { A13_PATH, A13_CX, A13_CY } from './a13.js';
-import { limitAt, limitsStatus, roadRailAt } from './limits.js';
+import { limitAt, limitsStatus, roadRailAt, roadAt } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
@@ -269,7 +269,8 @@ function onLocation(loc, err) {
     return;
   }
   const now = Date.now();
-  const r = engine.update(loc);
+  // Tienumero edellisestä paikasta (Pekka 17.12.: varoitukset vain omalta tieltä).
+  const r = engine.update({ ...loc, road: S.road ?? null });
   log('pos', {
     lat: +loc.latitude.toFixed(6),
     lon: +loc.longitude.toFixed(6),
@@ -290,6 +291,9 @@ function onLocation(loc, err) {
   const kmh = Math.round((r.speed ?? 0) * 3.6);
   updateLimit({ lat: loc.latitude, lon: loc.longitude, heading: r.heading, kmh, now });
   updateTrain({ lat, lon, kmh, now });
+  const road = roadAt({ lat, lon, heading: r.heading, now });
+  if (road !== S.road) log('road', { road });
+  S.road = road;
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
@@ -301,14 +305,14 @@ function onLocation(loc, err) {
     const lims = [w.cam.test ? null : camLimit(w.cam), S.roadLimit].filter((x) => x != null);
     const lim = lims.length ? Math.min(...lims) : null;
     const quiet = prefs.onlySpeeding && !w.cam.test && lim != null && kmh <= lim;
-    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: camLimit(w.cam), road: S.roadLimit });
+    log('warn', { cam: w.cam.id, d: Math.round(w.d), text, spoke: say && prefs.sound && !quiet, kmh, limit: camLimit(w.cam), road: S.roadLimit, tie: S.road ?? null, camTie: w.cam.road ?? null });
     if (say) announce(text, { key: `cam:${w.cam.id}`, kind: 'camera', title: w.cam.test ? 'Testipiste' : w.cam.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera', limit: w.cam.test ? null : camLimit(w.cam) }, w.d, w.cam.id, { quiet });
   }
 
   // Muut kohteet
   pushTrack(track, lat, lon);
   const farHeading = trackHeading(track);
-  const res = alerts.update({ lat, lon, speed: r.speed, heading: r.heading, farHeading, now, enabled: enabledKind, shown: shownKind });
+  const res = alerts.update({ lat, lon, speed: r.speed, heading: r.heading, farHeading, now, road: S.road ?? null, enabled: enabledKind, shown: shownKind });
   for (const w of res.warnings) {
     log('alert', { key: w.item.key, kind: w.item.kind, stage: w.stage, d: Math.round(w.d), text: w.text, dir: w.item.dirInfo ?? null, title: w.item.title, info: w.item.info ?? null });
     if (S.mode === 'js') announce(w.text, w.item, w.d, w.item.key);

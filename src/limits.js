@@ -2,7 +2,7 @@
 // ympäriltä aina, kun auto tulee ruutuun, jonka naapurusto puuttuu. Tiet pidetään muistissa (enintään noin 30 km
 // säteellä). Myöhemmin tiedot voidaan tuoda suni-datasta valmiina (ei verkkoa ajon aikana).
 import { getJson } from './http.js';
-import { parseWays, matchLimit, cellOf, cellBox, nearestRoadRail } from './limits-pure.js';
+import { parseWays, matchLimit, matchRoad, cellOf, cellBox, nearestRoadRail } from './limits-pure.js';
 import { log } from './log.js';
 
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -64,6 +64,17 @@ export function limitAt({ lat, lon, heading, now = Date.now() }) {
     return m.limit;
   }
   return last && now - last.at < HOLD_MS ? last.limit : null;
+}
+
+let lastRoad = null;
+/** Tienumero, jolla nyt ajetaan, tai null (ei tiedossa / tiellä ei numeroa). */
+export function roadAt({ lat, lon, heading, now = Date.now() }) {
+  const m = matchRoad([...ways.values()], lat, lon, heading);
+  if (m) {
+    lastRoad = { ref: m.ref, at: now };
+    return m.ref;
+  }
+  return lastRoad && now - lastRoad.at < 30000 ? lastRoad.ref : null;
 }
 
 export const limitsStatus = () => ({ ways: ways.size, cells: loaded.size, failing: Date.now() < failUntil });

@@ -16,6 +16,12 @@ import { distance, bearing, angleDiff, MIN_SPEED } from './engine-pure.js';
 export const AHEAD_DEG = 30;
 export const DIR_DEG = 90;
 export const NEAR_M = 60;
+// Sivuttaisetäisyys kulkusuunnan linjasta: kaukana oleva kohde 30°:n sektorilla voi olla satojen metrien päässä
+// sivussa toisella tiellä. Sallitaan max(80 m, 15 % etäisyydestä), jolloin myös kaarteen takana oleva löytyy lähempänä.
+export function inCorridor(d, angle) {
+  if (angle > AHEAD_DEG) return false;
+  return d * Math.sin((angle * Math.PI) / 180) <= Math.max(80, 0.15 * d);
+}
 export const REARM_EXTRA_M = 5000;
 export const LIST_M = 30000; // Edessä-lista
 
@@ -80,15 +86,18 @@ export const isValid = (item, now) => (item.start == null || item.start <= now) 
  * Lähin edessä oleva piste: { d, raw } tai null. raw = lähin piste suunnasta riippumatta (palautukseen).
  * heading = kulkusuunta (°) tai null.
  */
-export function aheadOf(item, lat, lon, heading) {
+export function aheadOf(item, lat, lon, heading, road = null) {
   let best = null;
   let raw = Infinity;
-  const dirOk = item.bearing == null || heading == null || angleDiff(item.bearing, heading) <= DIR_DEG;
+  // Pekka 17.12.: tietyö tuli toiselta tieltä (ajettiin vt 4, ilmoitus tieltä 847). Kun molempien tienumerot tiedetään
+  // ja ne eroavat, kohde ei ole edessä.
+  const otherRoad = road != null && item.road != null && item.road !== road;
+  const dirOk = !otherRoad && (item.bearing == null || heading == null || angleDiff(item.bearing, heading) <= DIR_DEG);
   for (const [plat, plon] of item.pts) {
     const d = distance(lat, lon, plat, plon);
     if (d < raw) raw = d;
     if (heading == null || !dirOk) continue;
-    if (d < NEAR_M || angleDiff(bearing(lat, lon, plat, plon), heading) <= AHEAD_DEG) {
+    if (d < NEAR_M || inCorridor(d, angleDiff(bearing(lat, lon, plat, plon), heading))) {
       if (!best || d < best.d) best = { d };
     }
   }
@@ -133,7 +142,7 @@ export function createAlerts({ state = {} } = {}) {
     },
     items: () => items,
     state: () => ({ ...st }),
-    update({ lat, lon, speed, heading, farHeading, now, enabled = () => true, shown = () => true }) {
+    update({ lat, lon, speed, heading, farHeading, now, road = null, enabled = () => true, shown = () => true }) {
       const warnings = [];
       const ahead = [];
       for (const it of items) {
@@ -142,7 +151,7 @@ export function createAlerts({ state = {} } = {}) {
         // Kaukaiset kohteet tasaisemmalla jäljen suunnalla, lähellä hetkellisellä.
         const quick = Math.abs(it.pts[0][0] - lat) < 0.03 && Math.abs(it.pts[0][1] - lon) < 0.06;
         const hd = quick ? heading ?? farHeading : farHeading ?? heading;
-        const { ahead: a, raw } = aheadOf(it, lat, lon, hd);
+        const { ahead: a, raw } = aheadOf(it, lat, lon, hd, road);
         if (raw > k.advance + REARM_EXTRA_M) delete st[it.key];
         if (!isValid(it, now)) continue;
         if (a && a.d <= LIST_M && shown(it.kind)) ahead.push({ item: it, d: a.d });

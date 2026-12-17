@@ -88,3 +88,14 @@ test('rautatie ja iso tie ilman rajoitusta mukana, etäisyydet', () => {
   const r = nearestRoadRail(ways, 60.005, 25);
   assert.ok(r.rail < 1 && r.road > 50 && r.road < 60);
 });
+
+test('nykyinen tie: tienumero kulkusuuntaan sopivalta tieltä', async () => {
+  const { parseWays, matchRoad } = await import('../src/limits-pure.js');
+  const ways = parseWays({ elements: [
+    { type: 'way', id: 1, tags: { highway: 'motorway', ref: '4;E75' }, geometry: [{ lat: 65.0, lon: 25.0 }, { lat: 65.01, lon: 25.0 }] },
+    { type: 'way', id: 2, tags: { highway: 'primary', ref: '847', maxspeed: '60' }, geometry: [{ lat: 65.005, lon: 24.99 }, { lat: 65.005, lon: 25.01 }] },
+  ] });
+  assert.equal(matchRoad(ways, 65.002, 25.0001, 0).ref, 4);
+  assert.equal(matchRoad(ways, 65.005, 25.0050, 90).ref, 847);
+  assert.equal(matchRoad(ways, 65.002, 25.0001, 90), null);
+});

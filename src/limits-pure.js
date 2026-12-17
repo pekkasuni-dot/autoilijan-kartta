@@ -117,7 +117,11 @@ export function trainState(prev, { road, rail, kmh, now }) {
   }
   return st;
 }
-/** Overpassin vastaus -> [{id, oneway, tags, pts:[[lat,lon]...]}] (vain rajoituksen sisältävät). */
+const refNum = (v) => {
+  const n = parseInt(String(v ?? '').split(';')[0], 10);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+/** Overpassin vastaus -> [{id, oneway, ref, tags, pts:[[lat,lon]...]}] (vain rajoituksen sisältävät). */
 export function parseWays(json) {
   const out = [];
   for (const e of json?.elements || []) {
@@ -132,6 +136,7 @@ export function parseWays(json) {
       rail,
       oneway: e.tags?.oneway === 'yes' || e.tags?.junction === 'roundabout' || /^motorway/.test(e.tags?.highway || ''),
       tags,
+      ref: refNum(e.tags?.ref),
       pts: e.geometry.map((g) => [g.lat, g.lon]),
     });
   }
@@ -169,6 +174,28 @@ export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MA
       if (!fwd && !(back && !w.oneway)) continue;
       const limit = limitOfTags(w.tags, fwd, date);
       if (limit != null) best = { limit, way: w.id, d: s.d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Tie, jolla ajetaan (lähin kulkusuuntaan sopiva tie 25 m:n sisällä), rajoituksesta riippumatta.
+ * -> { ref: tienumero | null, way, d } tai null. Pekka 17.12.: varoitukset vain omalta tieltä.
+ */
+export function matchRoad(ways, lat, lon, heading, maxD = 25) {
+  if (heading == null) return null;
+  let best = null;
+  for (const w of ways) {
+    if (w.rail) continue;
+    const p = w.pts;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i];
+      if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      const s = segInfo(lat, lon, a, b);
+      if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
+      if (angleDiff(s.brg, heading) > MATCH_DEG && angleDiff((s.brg + 180) % 360, heading) > MATCH_DEG) continue;
+      best = { ref: w.ref ?? null, way: w.id, d: s.d };
     }
   }
   return best;

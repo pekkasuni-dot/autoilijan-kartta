@@ -86,3 +86,13 @@ test('jäljen suunta', () => {
   assert.ok(Math.abs(trackHeading(t)) < 5);
   assert.equal(trackHeading([{ lat: 60, lon: 25 }]), null);
 });
+
+test('vain oma tie: eri tienumero tai kaukana sivussa ei ole edessä (Pekka 17.12.)', () => {
+  // Ajetaan pohjoiseen (0°). Kohde 1,8 km edessä mutta 400 m sivussa (sektorin sisällä, 12,5°).
+  const side = { pts: [[65.0 + 1800 / 111320, 25.0 + 400 / (111320 * Math.cos((65 * Math.PI) / 180))]], bearing: null };
+  assert.equal(aheadOf(side, 65.0, 25.0, 0).ahead, null);
+  const straight = { pts: [[65.0 + 1800 / 111320, 25.0]], bearing: null, road: 847 };
+  assert.ok(aheadOf(straight, 65.0, 25.0, 0).ahead);
+  assert.equal(aheadOf(straight, 65.0, 25.0, 0, 4).ahead, null);
+  assert.ok(aheadOf(straight, 65.0, 25.0, 0, 847).ahead);
+});

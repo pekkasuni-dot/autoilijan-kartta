@@ -114,6 +114,11 @@ export function winterOf(tags) {
   if (!tags) return null;
   return parseConditional(tags['maxspeed:conditional'], MIDWINTER) ?? parseSpeed(tags['maxspeed:winter']) ?? parseSpeed(tags['maxspeed:seasonal:winter']);
 }
+/** OSM ref -> tienumero ("4;E75" -> 4), tai null. */
+export function refOf(v) {
+  const n = parseInt(String(v ?? '').split(';')[0], 10);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
 function roadIndex(els) {
   const out = [];
   for (const e of els) {
@@ -121,7 +126,7 @@ function roadIndex(els) {
     const lim = limitOf(e.tags?.maxspeed);
     if (e.type !== 'way' || g.length < 2 || lim == null) continue;
     const lats = g.map((p) => p.lat), lons = g.map((p) => p.lon);
-    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, win: winterOf(e.tags), rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
+    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, win: winterOf(e.tags), ref: refOf(e.tags?.ref), rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
   }
   return out;
 }
@@ -165,9 +170,9 @@ function roadLimit(lat, lon, roads, maxM = 35) {
     for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
     // Korkeimman tieluokan teistä pienin rajoitus 35 m:n sisällä: rajoitusalueen rajalla ja risteyksissä lähin
     // tienpätkä voi olla väärä (koeajo 9.12.2026: Yppärin kamera vt 8, näytti 100, oikea 80).
-    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, win: r.win, rank: r.rank };
+    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, win: r.win, rank: r.rank, ref: r.ref };
   }
-  return best ? { lim: best.lim, win: best.win } : null;
+  return best ? { lim: best.lim, win: best.win, ref: best.ref } : null;
 }
 const pt = (lat, lon) => ({ type: 'Point', coordinates: [+lon.toFixed(6), +lat.toFixed(6)] });
 const PALVELU = { toilets: 'wc', fuel: 'polttoaine', restaurant: 'ruoka', fast_food: 'ruoka', cafe: 'kahvila' };
@@ -191,7 +196,10 @@ export function build(osm, now = new Date()) {
     ajo ??= camDriveDir(tags, lat, lon, roads);
     if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
     const own = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed);
-    const road = own == null ? roadLimit(lat, lon, roads) : null;
+    const near = roadLimit(lat, lon, roads);
+    const road = own == null ? near : null;
+    // Tienumero (Pekka 17.12.: varoitus tuli toisen tien kamerasta) -> sovellus varoittaa vain samalla tiellä.
+    if (near?.ref != null) p.tie = near.ref;
     const lim = own ?? road?.lim ?? null;
     const win = own != null ? winterOf(tags) ?? winterOf(relTags) : road?.win ?? null;
     if (lim != null) p.rajoitus = lim;
