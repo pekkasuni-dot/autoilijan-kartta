@@ -68,9 +68,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .side-1 { top: calc(var(--col-top) + var(--btn) + 12px); }
 .side-2 { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }
 .side-3 { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); bottom: auto; }
-/* Vaihtoehto A (vertailukuva): kortti vasemmalla, valikkonappi kortin rinnalla. */
-body.lay-a .next { right: 68px; }
-body.lay-a { --col-top: calc(env(safe-area-inset-top) + 8px + (var(--card-h) - var(--btn)) / 2); } /* Pekka 15.12.: oma sijainti pikanappien alimmaiseksi */
 #btnSound[aria-pressed='false'] { color: var(--danger); }
 #btnSound.low { color: var(--accent, #FEB70C); }
 
