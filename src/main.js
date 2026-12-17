@@ -969,7 +969,6 @@ async function boot() {
     savePrefs();
     log('prefs', { sound: prefs.sound });
     renderSound();
-    flash(prefs.sound ? 'Äänet päällä.' : 'Äänet pois. Varoitukset näkyvät vain ruudulla.', 3000, 'volume');
   };
   $('btnMark').onclick = markCam;
   $('flash').onclick = hideFlash;
