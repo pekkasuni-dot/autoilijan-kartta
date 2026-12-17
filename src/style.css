@@ -14,19 +14,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 #map { position: fixed; inset: 0; }
 
 /* Seuraava varoitus -kortti */
+/* Pekka 17.12.: kortti oli iso ja oikean reunan napit jäivät nurkkaan. Nyt matala kortti koko leveydeltä (Googlen
+   navigoinnin tapaan) ja kaikki pyöreät napit yhtenä sarakkeena kortin alla. Kortin korkeus kiinteä (--card-h). */
+:root { --card-h: 64px; --card-gap: 10px; }
 .next {
-  position: fixed; z-index: 5; left: 10px; right: 68px; top: calc(env(safe-area-inset-top) + 8px);
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 22px;
+  position: fixed; z-index: 5; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px);
+  height: var(--card-h); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 0 16px 0 10px; border-radius: 20px;
   background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow);
   transition: transform 0.3s var(--spring, ease), background 0.3s, padding 0.3s;
 }
 .next-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.next-txt b { font: 600 18px/1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-txt b { font: 600 18px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next-txt small { color: var(--ink-muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.next-dist { font: 300 30px/1 var(--font-sans); color: var(--accent); white-space: nowrap; }
-.next.alert { background: var(--accent); color: var(--on-accent); transform: scale(1.04); padding: 18px 18px; }
+.next-dist { font: 400 28px/1 var(--font-sans); color: var(--accent); white-space: nowrap; }
+.next.alert { background: var(--accent); color: var(--on-accent); }
 .next.alert .next-txt small, .next.alert .next-dist { color: var(--on-accent); }
-.next.alert .next-txt b { font-size: 20px; }
+.next.alert .next-txt b { font-weight: 700; }
 .next .kicon { width: 44px; height: 44px; font-size: 22px; }
 
 .kicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
@@ -52,7 +56,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
   width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0; display: grid; place-items: center; color: var(--ink); }
 
 /* Pyöreät karttanapit suni-uin mitoin kuten Eräkartoissa: --btn 44 px, kuvake --ico 20 px, 10 px yläreunasta, 14 px sivusta. */
-.menu-btn { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top) + 10px); right: 14px;
+.menu-btn { position: fixed; z-index: 6; top: var(--col-top); right: 14px;
   width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0;
   display: grid; place-items: center; color: var(--ink); }
 .menu-btn > svg, .map-btn > svg { width: var(--ico); height: var(--ico); }
@@ -60,9 +64,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 .side-btn { position: fixed; z-index: 6; right: 14px; width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn);
   padding: 0; display: grid; place-items: center; color: var(--ink); }
 .side-btn > svg { width: 22px; height: 22px; }
-.side-1 { top: calc(env(safe-area-inset-top) + 10px + var(--btn) + 12px); }
-.side-2 { top: calc(env(safe-area-inset-top) + 10px + 2 * (var(--btn) + 12px)); }
-.side-3 { top: calc(env(safe-area-inset-top) + 10px + 3 * (var(--btn) + 12px)); bottom: auto; } /* Pekka 15.12.: oma sijainti pikanappien alimmaiseksi */
+:root { --col-top: calc(env(safe-area-inset-top) + 8px + var(--card-h) + 12px); }
+.side-1 { top: calc(var(--col-top) + var(--btn) + 12px); }
+.side-2 { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }
+.side-3 { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); bottom: auto; }
+/* Vaihtoehto A (vertailukuva): kortti vasemmalla, valikkonappi kortin rinnalla. */
+body.lay-a .next { right: 68px; }
+body.lay-a { --col-top: calc(env(safe-area-inset-top) + 8px + (var(--card-h) - var(--btn)) / 2); } /* Pekka 15.12.: oma sijainti pikanappien alimmaiseksi */
 #btnSound[aria-pressed='false'] { color: var(--danger); }
 #btnSound.low { color: var(--accent, #FEB70C); }
 
@@ -191,6 +199,10 @@ b.accent { color: var(--accent); }
 .kicon.cam { border: 0; background: none; border-radius: 0; }
 .kicon.cam .cam-sign, .kicon.cam .fuel-sign { width: 100%; height: 100%; }
 .next .kicon.cam { width: 42px; height: 42px; }
+/* Pekka 17.12.: kameran rajoitus näkyi liian pienenä -> iso liikennemerkki kortin kuvakkeena. */
+.limit-big { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; box-sizing: border-box;
+  background: #fff; border: 5px solid #E3001B; color: #000; font: 800 19px/1 var(--font-sans); letter-spacing: -0.5px; }
+.limit-big.n3 { font-size: 15px; }
 .mini-sign { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; vertical-align: -6px; border-radius: 50%;
   background: #fff; border: 3px solid #E3001B; color: #000; font: 700 10px/1 var(--font-sans); box-sizing: border-box; }
 

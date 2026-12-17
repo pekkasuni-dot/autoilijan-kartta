@@ -582,11 +582,12 @@ function renderNext() {
     $('nextDist').textContent = '';
     return;
   }
-  $('nextIcon').innerHTML = iconHtml(it.kind); // yläpalkissa kamera aina suomalaisena kameramerkkinä (Pekka 10.12.)
-  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Kamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  // Kamera, jonka rajoitus tiedetään: iso rajoitusmerkki kuvakkeena (Pekka 17.12.), muuten suomalainen kameramerkki.
+  $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
+  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
-  if (it.kind === 'camera' && it.limit) $('nextSub').innerHTML = `<span class="mini-sign">${it.limit}</span>valvoo${roadTxt(it) ? ` · ${esc(roadTxt(it))}` : ''}`;
+  if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
 }
@@ -1042,7 +1043,7 @@ async function boot() {
   });
   setFollowBtn(true);
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
-  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });
+  if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderNext: renderNext, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
   mapView.map.on('rotate', () => {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
