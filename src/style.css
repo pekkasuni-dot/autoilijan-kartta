@@ -1,0 +1,235 @@
+/* Autokartta. Pohjana suni-ui (tokenit, kytkin, segmentti, napit, alaikkuna); tässä vain sovelluksen omat osat.
+   Korostus asetetaan täällä, kunnes suni-uihin lisätään autokartan teema. Värit logosta (8.12.2026):
+   keltainen tie (--accent) ja kirkas sininen kartta (--auto-blue, --auto-cyan). */
+:root {
+  --accent: #feb70c;
+  --accent-dim: #a87808;
+  --on-accent: #011230;
+  --auto-blue: #009df9;
+  --auto-cyan: #02ddfb;
+  --bar-h: 0px; /* alapalkki poistettu 15.12., napit valikkonapin alla */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; color: var(--ink); font-family: var(--font-sans); -webkit-user-select: none; user-select: none; }
+#map { position: fixed; inset: 0; }
+
+/* Seuraava varoitus -kortti */
+/* Pekka 17.12.: kortti oli iso ja oikean reunan napit jäivät nurkkaan. Nyt matala kortti koko leveydeltä (Googlen
+   navigoinnin tapaan) ja kaikki pyöreät napit yhtenä sarakkeena kortin alla. Kortin korkeus kiinteä (--card-h). */
+:root { --card-h: 64px; --card-gap: 10px; }
+.next {
+  position: fixed; z-index: 5; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px);
+  height: var(--card-h); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; padding: 0 16px 0 10px; border-radius: 20px;
+  background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow);
+  transition: transform 0.3s var(--spring, ease), background 0.3s, padding 0.3s;
+}
+.next-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.next-txt b { font: 600 18px/1.2 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-txt small { color: var(--ink-muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-dist { font: 400 28px/1 var(--font-sans); color: var(--accent); white-space: nowrap; }
+.next.alert { background: var(--accent); color: var(--on-accent); }
+.next.alert .next-txt small, .next.alert .next-dist { color: var(--on-accent); }
+.next.alert .next-txt b { font-weight: 700; }
+.next .kicon { width: 44px; height: 44px; font-size: 22px; }
+
+.kicon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
+  border: 3px solid var(--k); background: var(--night); color: var(--k); font: 700 18px/1 -apple-system, system-ui, sans-serif; }
+
+/* Ilmoitus liukuu yläkortin alta (Pekka 12.12.). top asetetaan näytettäessä yläkortin alareunan mukaan. */
+.flash { position: fixed; z-index: 4; left: 10px; right: 68px; top: calc(env(safe-area-inset-top) + 96px); margin: 0;
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; font-size: 15px; line-height: 1.35;
+  background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); color: var(--ink);
+  transform: translateY(-24px); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.flash.show { transform: none; opacity: 1; }
+.flash[hidden] { display: none; }
+.flash svg { flex: none; width: 24px; height: 24px; color: var(--auto-cyan, #02DDFB); }
+
+.credit { position: fixed; z-index: 4; left: 8px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 8px);
+  display: flex; align-items: center; gap: 6px; padding: 2px; border: 0; background: none; color: var(--ink-muted);
+  font-size: 10px; text-shadow: 0 0 3px var(--night); -webkit-tap-highlight-color: transparent; }
+.credit-i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(8,14,24,.55); font: 700 11px/1 Georgia, serif; font-style: italic; color: var(--ink); }
+.credit-txt { white-space: nowrap; transition: opacity .3s; }
+.credit.collapsed .credit-txt { opacity: 0; pointer-events: none; }
+.map-btn { position: fixed; z-index: 5; right: 14px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 24px);
+  width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0; display: grid; place-items: center; color: var(--ink); }
+
+/* Pyöreät karttanapit suni-uin mitoin kuten Eräkartoissa: --btn 44 px, kuvake --ico 20 px, 10 px yläreunasta, 14 px sivusta. */
+.menu-btn { position: fixed; z-index: 6; top: var(--col-top); right: 14px;
+  width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn); padding: 0;
+  display: grid; place-items: center; color: var(--ink); }
+.menu-btn > svg, .map-btn > svg { width: var(--ico); height: var(--ico); }
+/* Valikkonapin alla pystyrivissä (Pekka 15.12.): Merkitse kamera, Äänet. */
+.side-btn { position: fixed; z-index: 6; right: 14px; width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn);
+  padding: 0; display: grid; place-items: center; color: var(--ink); }
+.side-btn > svg { width: 22px; height: 22px; }
+:root { --col-top: calc(env(safe-area-inset-top) + 8px + var(--card-h) + 12px); }
+.side-1 { top: calc(var(--col-top) + var(--btn) + 12px); }
+.side-2 { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }
+.side-3 { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); bottom: auto; }
+#btnSound[aria-pressed='false'] { color: var(--danger); }
+#btnSound.low { color: var(--accent, #FEB70C); }
+
+/* Oma sijainti */
+.me[data-icon='dot'] { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
+.me[data-icon='arrow'], .me[data-icon='car'] { width: 40px; height: 40px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px rgba(2, 221, 251, 0.5)); }
+.me svg { display: block; }
+
+/* Alaikkuna */
+.sheet { position: fixed; z-index: 10; left: var(--sheet-side); right: var(--sheet-side); bottom: 0; max-height: 78%;
+  display: flex; flex-direction: column; border-radius: var(--sheet-rad) var(--sheet-rad) 0 0; }
+.sheet[hidden] { display: none; }
+.sheet.full { --sp: 1; height: var(--sheet-max); max-height: none; }
+.sheet.full .sheet-body { flex: 1; }
+.sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px calc(env(safe-area-inset-bottom) + 20px); }
+.sheet-back, .sheet-close { font-size: 20px; }
+.sheet-back[hidden] { display: none; }
+
+.rows { display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row .grow b { display: block; font-weight: 600; font-size: 16px; }
+.row .grow small { display: block; color: var(--ink-muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .dist { font: 300 20px/1 var(--font-sans); color: var(--accent); white-space: nowrap; }
+button.row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; font: inherit; }
+.row[role='switch'] { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; font: inherit; }
+h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.hint { color: var(--ink-muted); font-size: 13px; line-height: 1.45; }
+.empty { color: var(--ink-muted); padding: 18px 0; text-align: center; }
+.text { white-space: pre-wrap; line-height: 1.45; font-size: 15px; }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.btn { font-family: var(--font-sans); }
+.chev { color: var(--ink-muted); font-size: 22px; }
+
+/* Kehittäjä */
+.dev table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.dev td:first-child { width: 42%; color: var(--ink-muted); }
+.dev td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.dev td:last-child { text-align: right; overflow-wrap: anywhere; padding-left: 10px; }
+.verdict { font-weight: 600; }
+#log { font: 11px/1.35 ui-monospace, Menlo, monospace; color: var(--ink-muted); max-height: 260px; overflow: auto; -webkit-user-select: text; user-select: text; }
+
+/* Käyttöönotto */
+.onboard { position: fixed; inset: 0; z-index: 20; background: var(--night); display: flex; flex-direction: column; justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 24px) 28px calc(env(safe-area-inset-bottom) + 28px); }
+.onboard[hidden] { display: none; }
+.ob-page h1 { font: 600 28px/1.2 var(--font-sans); margin: 12px 0; }
+.ob-page p { font-size: 17px; line-height: 1.5; color: var(--ink-muted); }
+.ob-ico { font-size: 56px; }
+.ob-btn { margin-top: 32px; min-height: 60px; font-size: 18px; }
+.dist-seg { margin: 0 0 12px; align-self: flex-start; }
+.row[role='switch'] .grow small, .row .grow small.wrap { white-space: normal; }
+
+/* Nopeus ja rajoitusmerkki */
+.speedo { position: fixed; z-index: 5; left: 12px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px);
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px;
+  background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); pointer-events: none; }
+.speedo[hidden] { display: none; }
+/* Vaaramerkki nopeusmittarin yläpuolella (huono ajokeli). */
+.hazard { position: fixed; z-index: 5; left: 16px; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 122px);
+  height: 68px; display: flex; align-items: center; pointer-events: none; }
+.hazard[hidden] { display: none; }
+/* Kolmio liukuu vasemmalta esiin ja takaisin piiloon (Pekka 12.12.). */
+.hazard { transform: translateX(calc(-100% - 24px)); opacity: 0; transition: transform .45s cubic-bezier(.5,0,.75,0), opacity .15s linear .3s; }
+.hazard.in { transform: none; opacity: 1; transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .15s; }
+.hazard button { pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+/* Pekka 15.12.: kolmio enintään nopeusympyrän levyinen (76 px), keskitetty sen yläpuolelle. */
+.haz-tri { position: relative; z-index: 2; width: 68px; height: 60px; padding: 0; border: 0; background: none;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
+.haz-tri svg { width: 100%; height: 100%; display: block; }
+/* Tekstipilleri kolmion takana: liukuu oikealle esiin (Pekka 12.12.). */
+.haz-pill { position: absolute; z-index: 1; left: 34px; top: 50%; margin-top: -2px; transform: translateY(-50%);
+  max-width: calc(100vw - 150px); padding: 8px 16px 8px 42px; border-radius: 0 999px 999px 0; text-align: left;
+  background: var(--glass-bg-solid); border: var(--glass-border); border-left: 0; box-shadow: var(--glass-shadow); color: var(--ink);
+  clip-path: inset(0 100% 0 0 round 0 999px 999px 0); opacity: 0;
+  transition: clip-path .5s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.hazard.open .haz-pill { clip-path: inset(0 0 0 0 round 0 999px 999px 0); opacity: 1; }
+.haz-pill b { display: block; font: 600 16px/1.2 var(--font-sans); white-space: nowrap; }
+.haz-pill small { display: block; color: #ffd27a; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
+  background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
+.limit-sign[hidden] { display: none; }
+.speed-now { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; text-align: center; }
+/* Pelkkä nopeus (ei rajoitusmerkkiä): symmetrinen ympyrä, numero keskellä (Pekka 11.12.). */
+.speedo:has(.limit-sign[hidden]) { padding: 0; width: 76px; height: 76px; justify-content: center; }
+.speedo:has(.limit-sign[hidden]) .speed-now { min-width: 0; }
+.speedo:not(:has(.limit-sign[hidden])) { padding: 8px 16px 8px 8px; }
+.speed-now b { font-variant-numeric: tabular-nums; }
+.speed-now b { font: 600 30px/1 var(--font-sans); }
+.speed-now small { color: var(--ink-muted); font-size: 12px; }
+.speedo.over { background: var(--danger); }
+.speedo.over .speed-now small { color: var(--ink); }
+.next.gps { background: var(--danger); }
+.vol-row { display: flex; align-items: center; gap: 12px; padding: 6px 0 12px; }
+.vol-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.vol-row output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.map-btn[hidden] { display: none; }
+/* Sijaintinappi: kohdistin kun kartta ei seuraa, kompassi kun seuraa (neula kääntyy kartan mukana) */
+#recenter .ico-compass { display: none; width: 26px; height: 26px; transform: rotate(var(--bearing, 0deg)); }
+#recenter.following .ico-locate { display: none; }
+#recenter.following .ico-compass { display: block; }
+#recenter:not(.following) .ico-locate { color: var(--auto-cyan); }
+
+/* Valikko iOS-asetusten tapaan (9.12.2026): välilehdet, ryhmät laatikoina, arvo oikealla, ponnahdusvalinnat */
+.sheet-body { position: relative; }
+.menu-tabs { margin: 2px 0 6px; }
+.grp-h { margin: 18px 12px 6px; font: 500 13px/1 var(--font-sans); color: var(--ink-muted); }
+.grp { background: rgba(255, 255, 255, 0.06); border-radius: 14px; overflow: hidden; }
+.grp .row { min-height: 50px; padding: 4px 14px; border-bottom: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; color: var(--ink); text-align: left; font: inherit; }
+.grp .row:last-child { border-bottom: 0; }
+.grp .row .grow b { font-weight: 500; font-size: 16px; }
+.grp .row .val { color: var(--ink-muted); font-size: 16px; white-space: nowrap; }
+.grp .row .chev { margin-left: -4px; }
+.grp .row input[type=range] { width: 52%; accent-color: var(--accent); }
+.grp-foot { margin: 6px 12px 0; color: var(--ink-muted); font-size: 13px; line-height: 1.35; }
+b.accent { color: var(--accent); }
+.pick-pop { position: absolute; z-index: 3; right: 24px; min-width: 190px; background: #262d2a; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+.pick-pop .row { width: 100%; min-height: 44px; padding: 0 14px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); text-align: left; font: inherit; display: flex; align-items: center; }
+.pick-pop .row:last-child { border-bottom: 0; }
+.pick-pop .row b { font-weight: 500; }
+.pick-pop .chk { color: var(--accent); font-weight: 700; }
+
+/* Kameramerkki (keltainen neliö) ja valvotun rajoituksen pieni liikennemerkki yläpalkissa */
+.kicon.cam { border: 0; background: none; border-radius: 0; }
+.kicon.cam .cam-sign, .kicon.cam .fuel-sign { width: 100%; height: 100%; }
+.next .kicon.cam { width: 42px; height: 42px; }
+/* Pekka 17.12.: kameran rajoitus näkyi liian pienenä -> iso liikennemerkki kortin kuvakkeena. */
+.limit-big { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; box-sizing: border-box;
+  background: #fff; border: 5px solid #E3001B; color: #000; font: 800 19px/1 var(--font-sans); letter-spacing: -0.5px; }
+.limit-big.n3 { font-size: 15px; }
+.mini-sign { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 6px; vertical-align: -6px; border-radius: 50%;
+  background: #fff; border: 3px solid #E3001B; color: #000; font: 700 10px/1 var(--font-sans); box-sizing: border-box; }
+
+.kicon.pin img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Painallus (Pekka 11.12.): isot napit ja tekstinapit kasvavat hieman painettaessa, kuten lasinapit. */
+.big, .btn { transition: transform var(--press-out, .3s) var(--press-out-ease, ease); -webkit-tap-highlight-color: transparent; }
+.big.gb-press, .btn.gb-press { transform: scale(1.05); transition: transform var(--press-in, .13s) var(--press-in-ease, ease-out); }
+.big:active { transform: none; }
+.big.gb-press:active { transform: scale(1.05); }
+
+/* Kohteen tietoikkuna (Pekan hyväksymä rakenne 11.12.): otsikko, tärkein tieto, laput, taulukko, piilotettu tiedote. */
+.dt-toggle { display: block; padding: 4px 0 0; margin: 0; border: 0; background: none; color: var(--accent, #6FB6FF); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.dt-short[hidden], .dt-full[hidden] { display: none; }
+.dt-head { display: flex; align-items: center; gap: 12px; margin-top: 0; }
+.dt-head .kicon { width: 44px; height: 44px; }
+.dt-head b { display: block; font-size: 19px; line-height: 1.25; }
+.dt-head small { display: block; color: var(--ink-muted); font-size: 14px; margin-top: 2px; }
+.dt-key { margin: 16px 0 2px; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.dt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.dt-chip { font-size: 13px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 194, 61, 0.16); color: #ffd27a; }
+.dt-chip.k-rest, .dt-chip.k-services, .dt-chip.k-fuel { background: rgba(46, 125, 215, 0.22); color: #9cc4f5; }
+.dt-chip.k-accident, .dt-chip.k-jam { background: rgba(232, 48, 74, 0.18); color: #ff9aa8; }
+.dt-chip.k-disruption { background: rgba(255, 140, 43, 0.18); color: #ffb877; }
+.dt-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15px; }
+.dt-table td { padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); vertical-align: top; line-height: 1.35; }
+.dt-table td:first-child { color: var(--ink-muted); width: 38%; padding-right: 10px; }
+.dt-more { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 11px; }
+.dt-more summary { color: #9cc4f5; font-size: 15px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+.dt-more summary::-webkit-details-marker { display: none; }
+.dt-more summary::after { content: '›'; transition: transform 0.2s; }
+.dt-more[open] summary::after { transform: rotate(90deg); }
+.dt-more .text { margin-top: 10px; }

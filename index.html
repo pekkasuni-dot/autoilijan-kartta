@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <title>Autokartta</title>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <!-- Seuraava varoitus (ylhäällä). Ei painettavaa ajon aikana. -->
+    <!-- Valikko oikeassa yläkulmassa kuten revontuli- ja eräkarttasovelluksissa (Pekka 9.12.). -->
+    <button id="btnMenu" class="gbtn menu-btn" aria-label="Valikko"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+    <!-- Valikkonapin alla (Pekka 15.12.): kameran merkintä ja äänet päälle/pois. Alapalkki poistettiin. -->
+    <button id="btnMark" class="gbtn side-btn side-1" aria-label="Merkitse kamera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8.5" width="12.5" height="10" rx="2"/><path d="m15 12 5-3v9l-5-3"/><path d="M18.5 1.8v5.4M15.8 4.5h5.4" stroke-width="2.2"/></svg></button>
+    <button id="btnSound" class="gbtn side-btn side-2" aria-pressed="true" aria-label="Äänet"></button>
+    <div id="next" class="next" aria-live="polite">
+      <span id="nextIcon"></span>
+      <div class="next-txt"><b id="nextTitle">Ei varoituksia edessä</b><small id="nextSub"></small></div>
+      <b id="nextDist" class="next-dist"></b>
+    </div>
+    <p id="flash" class="flash" hidden></p>
+
+    <!-- Nopeus ja tien rajoitus (vasemmalla alhaalla). Punainen, kun ajat yli rajoituksen + marginaalin. -->
+    <!-- Vaaramerkki: ajat huonon ajokelin alueella (Ilmatieteen laitos). Teksti liukuu esiin kolmion takaa ja
+         painuu takaisin 8 s kuluttua. Kolmion napautus näyttää tekstin uudelleen, tekstin napautus avaa tiedot. -->
+    <div id="hazard" class="hazard" hidden>
+      <button id="hazPill" class="haz-pill"><b id="hazTitle"></b><small id="hazSub"></small></button>
+      <button id="hazTri" class="haz-tri" aria-label="Huono ajokeli"></button>
+    </div>
+    <div id="speedo" class="speedo" hidden>
+      <span id="limitSign" class="limit-sign" hidden></span>
+      <span class="speed-now"><b id="speedNow">0</b><small>km/h</small></span>
+    </div>
+
+    <button id="recenter" class="gbtn map-btn side-btn side-3" aria-label="Seuraa sijaintia">
+      <svg class="ico-locate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
+      <svg class="ico-compass" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l4 9.5h-8z" fill="#E3001B" /><path d="M12 21.5l-4-9.5h8z" fill="currentColor" /></svg>
+    </button>
+    <!-- Lähdemerkintä (Pekka 12.12., OSMF:n ohje): näkyy käynnistyessä, painuu 5 s jälkeen tai karttaa liikutettaessa
+         pieneksi i-napiksi. Napautus näyttää tekstin, toinen napautus avaa Tietoja ja lähteet. -->
+    <button id="credit" class="credit" aria-label="Tietoja ja lähteet"><span class="credit-i">i</span><span id="creditTxt" class="credit-txt">© OpenStreetMap · Fintraffic · Ilmatieteen laitos</span></button>
+
+    <!-- Alaikkuna (suni-ui .sheet): Edessä-lista, valikko, kohteen tiedot, kehittäjä. -->
+    <section id="sheet" class="sheet glass" hidden>
+      <div class="sheet-head">
+        <button class="gbtn-sm sheet-back" id="sheetBack" hidden aria-label="Takaisin"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+        <h2 class="sheet-title" id="sheetTitle"></h2>
+        <button class="gbtn-sm sheet-close" id="sheetClose" aria-label="Sulje"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+      </div>
+      <div class="sheet-body" id="sheetBody"></div>
+    </section>
+
+    <!-- Käyttöönotto: kolme näyttöä ennen lupia. -->
+    <section id="onboard" class="onboard" hidden>
+      <div class="ob-page" data-page="0">
+        <div class="ob-ico">🚗</div>
+        <h1>Autokartta</h1>
+        <p>Kertoo äänellä edessä olevista nopeuskameroista, onnettomuuksista, ruuhkista, tietöistä ja levähdysalueista. Vain omaan ajosuuntaan, ei taakse jääneistä.</p>
+      </div>
+      <div class="ob-page" data-page="1" hidden>
+        <div class="ob-ico">📍</div>
+        <h1>Sijainti myös taustalla</h1>
+        <p>Varoitukset tulevat myös, kun näyttö on lukittu tai käytät toista sovellusta. Siksi sovellus pyytää sijaintia "Aina". Sijainti käsitellään vain puhelimessa, eikä ajohistoriaa lähetetä minnekään.</p>
+      </div>
+      <div class="ob-page" data-page="2" hidden>
+        <div class="ob-ico">🔊</div>
+        <h1>Ääni</h1>
+        <p>Musiikki tai podcast pysähtyy varoituksen ajaksi ja jatkuu sen jälkeen. Puhelin telineeseen ja latausjohto kiinni, niin sovellukseen ei tarvitse koskea ajon aikana.</p>
+      </div>
+      <button id="obNext" class="btn primary ob-btn">Jatka</button>
+    </section>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
