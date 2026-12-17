@@ -42,6 +42,63 @@ export function geomPoints(g, max = 40) {
   return Array.from({ length: max }, (_, i) => out[Math.round(i * step)]);
 }
 
+// Viivojen osat erikseen (Pekka 17.12.: tietyön viiva ei seurannut tietä vaan sahasi osien välillä, kun kaikki
+// MultiLineStringin osat yhdistettiin yhdeksi viivaksi ja harvennettiin 40 pisteeseen). Osa harvennetaan ~15 m:n
+// välein, ja osa, jonka kaikki pisteet ovat jo piirretyn osan päällä (esim. toinen ajosuunta), jätetään pois.
+const mDist = (a, b) => {
+  const kx = 111320 * Math.cos((a[0] * Math.PI) / 180);
+  return Math.hypot((a[1] - b[1]) * kx, (a[0] - b[0]) * 110540);
+};
+function segDistM(p, a, b) {
+  const kx = 111320 * Math.cos((p[0] * Math.PI) / 180), ky = 110540;
+  const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky;
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+const nearLine = (p, line, m) => {
+  for (let i = 1; i < line.length; i++) if (segDistM(p, line[i - 1], line[i]) <= m) return true;
+  return line.length === 1 && mDist(p, line[0]) <= m;
+};
+/** Päällekkäinen osa: vähintään 90 % pisteistä jonkin jo hyväksytyn osan päällä (25 m). */
+export function overlaps(part, kept, m = 25) {
+  if (!kept.length) return false;
+  let on = 0;
+  for (const p of part) if (kept.some((k) => nearLine(p, k, m))) on++;
+  return on >= 0.9 * part.length;
+}
+/** GeoJSON-geometria -> viivan osat [[lat, lon], ...] (pisteet ja polygonit ohitetaan). */
+export function geomLines(g, stepM = 15, maxPts = 400) {
+  const parts = [];
+  const add = (line) => {
+    const out = [];
+    let last = null;
+    for (const c of line || []) {
+      if (!Array.isArray(c) || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) continue;
+      last = [c[1], c[0]];
+      if (!out.length || mDist(out[out.length - 1], last) >= stepM) out.push(last);
+    }
+    if (last && out[out.length - 1] !== last) out.push(last); // loppupiste aina mukaan
+    if (out.length >= 2) parts.push(out);
+  };
+  const walk = (x) => {
+    if (!x) return;
+    if (x.type === 'LineString') add(x.coordinates);
+    else if (x.type === 'MultiLineString') for (const l of x.coordinates || []) add(l);
+    else if (x.type === 'GeometryCollection') for (const y of x.geometries || []) walk(y);
+  };
+  walk(g);
+  parts.sort((a, b) => b.length - a.length);
+  const kept = [];
+  let n = 0;
+  for (const p of parts) {
+    if (n + p.length > maxPts || overlaps(p, kept)) continue;
+    kept.push(p);
+    n += p.length;
+  }
+  return kept;
+}
+
 const time = (s) => {
   const t = Date.parse(s ?? '');
   return Number.isFinite(t) ? t : null;
@@ -214,10 +271,12 @@ export function parseMessages(fc, now = Date.now(), skipped = {}) {
       skipped['tuleva'] = (skipped['tuleva'] || 0) + 1;
       continue;
     }
+    const lines = geomLines(f.geometry);
     out.push({
       key: `fi:${p.situationId || f.id || `${pts[0][0]},${pts[0][1]}`}`,
       kind,
       pts,
+      lines,
       bearing: null, // Tiedotteen ajosuunta (roadAddressLocation.direction) ei kerro ilmansuuntaa: varoitetaan molempiin.
       dirInfo: norm(a.locationDetails?.roadAddressLocation?.direction) || null,
       road: roadOf(a),

@@ -57,14 +57,16 @@ function shieldLayer(id, minzoom, lo, hi, spacing) {
     source: 'protomaps',
     'source-layer': 'roads',
     minzoom,
-    filter: ['all', ['in', ['get', 'kind'], ROAD_KINDS], ['>=', ROAD_NUM, lo], ['<', ROAD_NUM, hi]],
+    filter: ['all', ['in', ['get', 'kind'], ROAD_KINDS], ['!', ['has', 'is_link']], ['>=', ROAD_NUM, lo], ['<', ROAD_NUM, hi]],
     layout: {
       'symbol-placement': 'line',
       'symbol-spacing': spacing,
       'icon-image': ['concat', 'fish:', ['to-string', ROAD_NUM]],
       'icon-rotation-alignment': 'viewport',
       'icon-size': 1,
-      'icon-padding': 4,
+      // Pekka 17.12.: kilpiä liian tiheässä (sama numero muutaman sentin välein, myös ramppien kopiot) ->
+      // pitkä väli ja iso törmäysmarginaali, jolloin lähekkäiset kilvet karsiutuvat.
+      'icon-padding': 28,
       'symbol-sort-key': ROAD_NUM,
     },
   };
@@ -93,6 +95,6 @@ export function roadLayers(layers) {
     out.push(l);
   }
   // Kilvet kaikkien muiden symbolien (paikannimet) alle, mutta tiemerkintöjen päälle: lisätään loppuun ennen omia tasoja.
-  out.push(shieldLayer('fi_shields_seutu', 11, 100, 1000, 300), shieldLayer('fi_shields_main', 9, 1, 100, 260));
+  out.push(shieldLayer('fi_shields_seutu', 11, 100, 1000, 600), shieldLayer('fi_shields_main', 9, 1, 100, 550));
   return out;
 }

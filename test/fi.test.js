@@ -133,3 +133,15 @@ test('tietyöt: vaihe, työaika, tuleva ja pelkkä nopeusrajoitus', async () => 
   assert.equal(items.length, 0);
   assert.deepEqual(skipped, { tuleva: 1 });
 });
+
+test('tietyön viiva osina: harvennus ja päällekkäisten osien poisto (Pekka 17.12.)', async () => {
+  const { geomLines } = await import('../src/fi-pure.js');
+  const a = Array.from({ length: 50 }, (_, i) => [25 + i * 0.0003, 65]); // ~14 m välein, ~700 m
+  const back = a.map(([x, y]) => [x, y + 0.00005]).reverse(); // toinen ajosuunta 5 m vieressä
+  const other = [[25.1, 65.1], [25.11, 65.1]];
+  const parts = geomLines({ type: 'MultiLineString', coordinates: [a, back, other] });
+  assert.equal(parts.length, 2);
+  assert.ok(parts[0].length >= 20 && parts[0].length < 50);
+  assert.deepEqual(parts[0].at(-1), [65, 25 + 49 * 0.0003]); // loppupiste säilyy
+  assert.deepEqual(parts[1], [[65.1, 25.1], [65.1, 25.11]]);
+});

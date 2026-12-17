@@ -1,5 +1,6 @@
 // Ajonäkymän kartta: MapLibre + Protomaps-pohjakartta (PMTiles R2:ssa, sama kuin Eräkartoissa), tumma tyyli.
 // Kulkusuunta ylöspäin (tai valinnan mukaan pohjoinen ylös) ja oma sijainti alakolmanneksessa. Kohteet omana GeoJSON-lähteenään.
+import { overlaps } from './fi-pure.js';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -623,6 +624,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           for (const [s, f] of Object.entries(pairs.partner)) bzCache[s] = bzCache[f];
         }
         const zs = bzCache;
+        const drawn = [];
         for (const it of list) {
           const st = KIND_STYLE[it.kind] || KIND_STYLE.disruption;
           const props = { key: it.key, kind: it.kind, color: it.kind === 'camera' ? '#FEB70C' : st.color, prio: st.prio, bz: Math.min(99, zs[it.key] ?? 99) };
@@ -630,10 +632,15 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
           if (pairs.side[it.key]) props.side = pairs.side[it.key];
           if (it.kind === 'camera' && it.limit != null) props.limit = it.limit;
           if (it.kind === 'camera' && it.camType && it.camType !== 'speed') props.ctype = it.camType;
-          const mid = it.pts[Math.floor(it.pts.length / 2)];
+          // Viiva tien muotoisena osittain (Pekka 17.12.); merkki pisimmän osan keskelle. Saman tien päällekkäiset
+          // tietyöt (eri tiedotteet samasta kohdasta) piirretään vain kerran.
+          const parts = (it.lines || []).filter((l) => !overlaps(l, drawn));
+          const longest = (it.lines || [])[0];
+          const mid = longest ? longest[Math.floor(longest.length / 2)] : it.pts[Math.floor(it.pts.length / 2)];
           features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [mid[1], mid[0]] }, properties: props });
-          if (it.pts.length > 1) {
-            features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: it.pts.map(([a, b]) => [b, a]) }, properties: props });
+          for (const l of parts) {
+            drawn.push(l);
+            features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: l.map(([a, b]) => [b, a]) }, properties: props });
           }
         }
         map.getSource('items')?.setData({ type: 'FeatureCollection', features });
