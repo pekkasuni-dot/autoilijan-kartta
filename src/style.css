@@ -351,3 +351,6 @@ body .credit { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 
 #btnMark .mark-ico .cam-sign { width: 28px; height: 28px; display: block; }
 #btnMark .mark-plus { position: absolute; right: -9px; top: -9px; width: 14px; height: 14px; }
 body .hazard { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 2 * (52px + 10px) + 30px); }
+#nextIcon { display: flex; align-items: center; justify-content: center; flex: none; } /* kuvake pystysuunnassa keskelle (Pekka 19.12.) */
+#nextIcon .kicon .cam-sign { display: block; }
+body .next .kicon.cam { width: 36px; height: 36px; }
