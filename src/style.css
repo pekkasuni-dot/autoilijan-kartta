@@ -390,3 +390,20 @@ body .next { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* Pekka 19.12.: onnettomuus- ym. kuvake isommaksi kuplassa (kiekko lähes kuplan korkuinen); kamera ennallaan. */
 body .next:not(.is-cam) { padding-left: 5px; }
 body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px; height: 44px; }
+
+/* Paikan tietoikkuna Googlen asettelulla (Pekka 19.12.): nimi isona, tallennus ja sulku oikealla, ajoaika, laji,
+   aukiolo (suljettu punertavana, avoinna vihreänä) ja napit Reittiohjeet / Aloita. Värit omasta paletista. */
+.sheet-save { font-size: 20px; }
+.sheet-save[hidden] { display: none; }
+#sheet[data-mode='details'] .sheet-title { font: 500 24px/1.2 var(--font-sans); text-align: left; flex: 1; margin-left: 4px; }
+.pl-drive { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; color: var(--ink); font-size: 17px; }
+.pl-drive svg { color: var(--ink-muted); }
+.pl-type { margin: 0 0 6px; color: var(--ink-muted); font-size: 16px; }
+.pl-hours { margin: 0 0 14px; color: var(--ink-muted); font-size: 16px; }
+.pl-open { color: #6FD58A; }
+.pl-closed { color: #FF8A8A; }
+.pl-actions { display: flex; gap: 10px; margin: 4px 0 14px; }
+.pl-btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border: 0; border-radius: 24px; font: 600 17px var(--font-sans); }
+.pl-route { background: #8AB4F8; color: #0B1630; }
+.pl-go { background: #1F2A45; color: #8AB4F8; }
+#sheet[data-mode='details'] .sheet-head { padding-left: 16px; }

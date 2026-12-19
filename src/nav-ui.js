@@ -175,6 +175,7 @@ export function createNav(hooks) {
     clearTimeout(typeTimer);
     typeTimer = setTimeout(async () => {
       const seq = ++searchSeq;
+      if ($('nsInput').value.trim().length < 2) return showSaved();
       try {
         const list = await searchPlaces($('nsInput').value, hooks.getLoc());
         if (seq === searchSeq) renderList(list, navTestMode && $('nsInput').value.trim().length >= 2 ? 'Testitila: haku toimii, kun osoitehaun avain on lisätty.' : '');
@@ -314,10 +315,15 @@ export function createNav(hooks) {
   }
 
   // --- Avaus ja sulku ---
+  // Tallennetut paikat (tietoikkunan kirjanmerkki, Pekka 19.12.) näkyvät haussa, kun kenttä on tyhjä.
+  const showSaved = () => {
+    const list = hooks.saved?.() || [];
+    renderList(list, list.length ? 'Tallennetut' : '');
+  };
   function open() {
     setState('search');
     $('nsInput').value = '';
-    renderList([]);
+    showSaved();
     setTimeout(() => $('nsInput').focus(), 50);
   }
   function close() {
@@ -346,5 +352,11 @@ export function createNav(hooks) {
   }
 
   setState('idle');
-  return { open, close, onLocation, onRoute, snap, state: () => state };
+  /** Reittinäkymä suoraan kohteeseen (tietoikkunan Reittiohjeet), start = aloita ajo heti (Aloita). */
+  async function routeTo(place, { start = false } = {}) {
+    await pick(place);
+    if (start && routes.length) $('nvGo').click();
+  }
+
+  return { open, close, onLocation, onRoute, snap, routeTo, state: () => state };
 }

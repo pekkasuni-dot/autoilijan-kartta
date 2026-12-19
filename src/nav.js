@@ -50,6 +50,14 @@ export async function fetchRoutes(from, to, pref = 'fastest') {
   }
 }
 
+/** Ajoaika sekunteina kohteeseen (tietoikkuna, Pekka 19.12.): yksi reitti ilman ohjeita. */
+export async function fetchDriveTime(from, to) {
+  if (!ORS_KEY) return testRoutes(from, to, 'fastest')[0].dur;
+  const body = { coordinates: [[from.lon, from.lat], [to.lon, to.lat]], preference: 'fastest', instructions: false, units: 'm' };
+  const opts = { timeout: 10000, headers: { Authorization: ORS_KEY, Accept: 'application/json, application/geo+json; charset=utf-8' } };
+  return parseRoutes(await postJson(ORS_URL, body, opts))[0]?.dur ?? null;
+}
+
 // Testireitit: kolme kaarevaa linjaa, ohjeet muutaman kilometrin välein (vain kehitykseen).
 function testRoutes(from, to, pref) {
   const mk = (bend, speed, names) => {

@@ -27,6 +27,9 @@ import { createNav, shieldHtml } from './nav-ui.js';
 import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
+import { hoursStatus } from './hours-pure.js';
+import { fetchDriveTime } from './nav.js';
+import { fmtDur } from './nav-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
 
@@ -682,9 +685,11 @@ function openSheet(mode, title, html, { back = false } = {}) {
   if (!back) stack.length = 0;
   else if (sheetMode) stack.push(sheetMode);
   sheetMode = mode;
+  $('sheet').dataset.mode = mode;
   // Valikko ja sen alasivut täysikokoisina kuten Revontulessa (Pekka 15.12.): koko pysyy, vaikka sisältöä on vähän.
   $('sheet').classList.toggle('full', FULL_SHEETS.has(mode));
   $('sheetTitle').textContent = title;
+  $('sheetSave').hidden = true;
   $('sheetBody').innerHTML = html;
   $('sheetBack').hidden = !stack.length;
   $('sheet').hidden = false;
@@ -768,10 +773,73 @@ function renderUserCams() {
   );
 }
 
+// ---------- Paikan tietoikkuna Googlen asettelulla (Pekka 19.12.) ----------
+// Nimi, tallennus ja sulku samalla rivillä, ajoaika, laji, aukiolo ("Suljettu · Avataan klo 9.00") ja napit
+// Reittiohjeet / Aloita. Ketjua ei näytetä. Aukiolo OSM:n opening_hours-merkinnästä (hours-pure.js); jos merkintää ei
+// voi tulkita varmasti, näytetään alkuperäinen teksti eikä väitetä auki/kiinni.
+const PLACE_KINDS = new Set(['rest', 'services', 'fuel', 'camp', 'caravan']);
+const BOOKMARK = (on) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="${on ? '#fff' : 'none'}" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>`;
+const CAR_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M5.2 6.6A2 2 0 0 1 7.1 5.3h9.8a2 2 0 0 1 1.9 1.3L20.5 11v7.5a1 1 0 0 1-1 1h-1.3a1 1 0 0 1-1-1V17H6.8v1.5a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1V11zM6.4 10.5h11.2l-1.2-3.4H7.6zM6.8 14.6a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zm10.4 0a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6z"/></svg>';
+export const savedPlaces = () => ls.get('savedPlaces', []);
+const driveCache = {};
+function placeOf(it) {
+  const [lat, lon] = it.pts[0];
+  return { id: it.key, name: it.title || KIND_STYLE[it.kind]?.label || 'Kohde', sub: KIND_STYLE[it.kind]?.label || '', lat, lon };
+}
+function renderSave(it) {
+  const on = savedPlaces().some((p) => p.id === it.key);
+  const b = $('sheetSave');
+  b.hidden = false;
+  b.innerHTML = BOOKMARK(on);
+  b.setAttribute('aria-label', on ? 'Poista tallennetuista' : 'Tallenna');
+  b.onclick = () => {
+    const list = savedPlaces();
+    ls.set('savedPlaces', on ? list.filter((p) => p.id !== it.key) : [placeOf(it), ...list].slice(0, 50));
+    haptic.selection();
+    renderSave(it);
+  };
+}
+function renderPlace(it) {
+  const m = detailModel(it, {});
+  const label = KIND_STYLE[it.kind]?.label || '';
+  const st = it.hours ? hoursStatus(it.hours) : null;
+  const hours = st
+    ? `<p class="pl-hours"><span class="${st.open ? 'pl-open' : 'pl-closed'}">${esc(st.text.split(' · ')[0])}</span>${st.text.includes(' · ') ? ` · ${esc(st.text.split(' · ')[1])}` : ''}</p>`
+    : it.hours ? `<p class="pl-hours">Aukiolo: ${esc(it.hours)}</p>` : '';
+  const loc = S.lastLoc;
+  openSheet(
+    'details',
+    m.title,
+    `${loc ? `<p class="pl-drive">${CAR_SVG}<span id="plDrive">…</span></p>` : ''}
+     ${m.title !== label ? `<p class="pl-type">${esc(label)}</p>` : ''}
+     ${hours}
+     <div class="pl-actions"><button class="pl-btn pl-route" id="plRoute"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z" fill="#0B1630"/><path d="M9 14.5V12a1.5 1.5 0 0 1 1.5-1.5H15m-2-2 2 2-2 2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Reittiohjeet</button><button class="pl-btn pl-go" id="plGo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 19.5 20 12 16.2 4.5 20z" fill="currentColor"/></svg>Aloita</button></div>
+     ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}`,
+  );
+  renderSave(it);
+  $('plRoute').onclick = () => { closeSheet(); nav.routeTo(placeOf(it)); };
+  $('plGo').onclick = () => { closeSheet(); nav.routeTo(placeOf(it), { start: true }); };
+  if (!loc) return;
+  const c = driveCache[it.key];
+  const show = (dur) => $('plDrive') && ($('plDrive').textContent = dur != null ? fmtDur(dur) : '–');
+  if (c && Date.now() - c.at < 120000 && distance(c.lat, c.lon, loc.latitude, loc.longitude) < 300) return show(c.dur);
+  const [lat, lon] = it.pts[0];
+  fetchDriveTime({ lat: loc.latitude, lon: loc.longitude }, { lat, lon })
+    .then((dur) => {
+      driveCache[it.key] = { dur, at: Date.now(), lat: loc.latitude, lon: loc.longitude };
+      show(dur);
+    })
+    .catch((e) => {
+      log('nav-err', { what: 'drivetime', msg: String(e?.message || e) });
+      show(null);
+    });
+}
+
 function renderDetails(key) {
   const all = [...S.camItems, ...S.places, ...S.live];
   const it = all.find((x) => x.key === key);
   if (!it) return;
+  if (PLACE_KINDS.has(it.kind)) return renderPlace(it);
   const d = S.lastAhead.find((x) => x.item.key === key)?.d;
   const here = it.kind === 'weather' && S.lastLoc ? areaAt(it, S.lastLoc.latitude, S.lastLoc.longitude) : null;
   const m = detailModel(it, { distTxt: d != null ? showDist(d) : '', here });
@@ -1115,6 +1183,7 @@ async function boot() {
     recenter: mapView.recenter,
     flash,
     log,
+    saved: () => savedPlaces(),
     speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'nav' }).catch(() => {}),
     onState: (st) => {
       closeSheet();
