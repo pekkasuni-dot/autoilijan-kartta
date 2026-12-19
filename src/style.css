@@ -313,8 +313,16 @@ b.accent { color: var(--accent); }
 /* Tilat: haussa ja reittinäkymässä varoituskortti ja napit piiloon; ajossa varoituskortti ja napit bannerin alle, nopeus alarivin yläpuolelle. */
 body[data-nav='search'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard, .flash),
 body[data-nav='preview'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard) { display: none !important; }
-body[data-nav='drive'] { --bar-h: var(--navbar-h); --col-top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 8px + var(--card-h) + 12px); }
-body[data-nav='drive'] .next { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 8px); }
+body[data-nav='drive'] { --bar-h: var(--navbar-h); --col-top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 12px); }
+/* Pekka 19.12.: ylhäällä oli liian täyttä. Navigoidessa varoituskortti nopeusmittarin viereen alas, piiloon kun tyhjä. */
+body[data-nav='drive'] .next { top: auto; left: var(--chip-left, 104px); right: 10px; height: 60px;
+  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 42px); gap: 8px; padding: 0 12px 0 8px; border-radius: 30px; }
+body[data-nav='drive'] .next.empty { display: none; }
+body[data-nav='drive'] .next-txt b { font-size: 15px; }
+body[data-nav='drive'] .next-txt small { font-size: 12px; }
+body[data-nav='drive'] .next-dist { font-size: 20px; }
+body[data-nav='drive'] .next .limit-big { width: 42px; height: 42px; }
+body[data-nav='drive'] .next .kicon { width: 40px; height: 40px; }
 body[data-nav='drive'] #btnSearch { display: none; }
 body[data-nav='drive'] #btnMark { top: calc(var(--col-top) + var(--btn) + 12px); }
 body[data-nav='drive'] #btnSound { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }

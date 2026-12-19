@@ -543,7 +543,8 @@ export function flash(msg, ms = 7000, icon = 'info') {
   const el = $('flash');
   el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FLASH_ICO[icon] || FLASH_ICO.info}</svg><span></span>`;
   el.querySelector('span').textContent = msg;
-  el.style.top = `${Math.round($('next').getBoundingClientRect().bottom + 8)}px`;
+  const above = document.body.dataset.nav === 'drive' ? $('navBanner') : $('next');
+  el.style.top = `${Math.round(above.getBoundingClientRect().bottom + 8)}px`;
   el.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
   clearTimeout(flash.t);
@@ -567,6 +568,10 @@ function renderNext() {
   // Varoituksen aikana etäisyys päivittyy, jos kohde on yhä edessä.
   const d = alerting ? S.lastAhead.find((x) => x.item.key === S.next.item.key)?.d ?? null : top?.d;
   card.classList.toggle('gps', isDriving() && S.gpsLost && prefs.gpsWarn);
+  // Navigoidessa kortti on nopeusmittarin vieressä ja näkyy vain, kun edessä on jotain (Pekka 19.12.).
+  card.classList.toggle('empty', !(isDriving() && S.gpsLost && prefs.gpsWarn) && (!isDriving() || S.train || !it));
+  const sp = $('speedo');
+  if (sp && !sp.hidden) document.body.style.setProperty('--chip-left', `${Math.round(sp.getBoundingClientRect().right + 10)}px`);
   if (isDriving() && S.gpsLost && prefs.gpsWarn) {
     $('nextIcon').innerHTML = '';
     $('nextTitle').textContent = 'GPS-signaali puuttuu';
@@ -600,7 +605,7 @@ function renderNext() {
   $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
-  if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
+  if (it.kind === 'camera') $('nextSub').textContent = [it.limit && document.body.dataset.nav !== 'drive' ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
 }
