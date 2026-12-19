@@ -1,0 +1,13 @@
+# Kuljettajien ääniviestit: Cloudflare Worker + D1 (ilmaistaso). Julkaisu: .github/workflows/worker.yml.
+# D1-kanta luodaan automaattisesti ensimmäisessä julkaisussa (wrangler 4.45+: ei database_id:tä tarvita).
+name = "autokartta-viestit"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "autokartta-viestit"
+
+[observability]
+enabled = true

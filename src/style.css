@@ -427,3 +427,18 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 /* Kuuntelee: punainen täytetty ympyrä ja sykkivä rengas (iOS/Google-käytäntö). */
 .ns-mic.on { background: #E8304A; color: #fff; animation: micPulse 1.3s ease-out infinite; }
 @keyframes micPulse { 0% { box-shadow: 0 0 0 0 rgba(232,48,74,.6); } 100% { box-shadow: 0 0 0 12px rgba(232,48,74,0); } }
+
+/* Kuljettajien ääniviestit (Pekka 19.12., prototyyppi): mikrofoninappi pinon ylimpänä valikon yläpuolella.
+   Nauhoittaessa punainen ja sykkivä, sekunnit jäljellä; lähetystä odottaessa peru-rasti ja sekunnit. */
+.side-s4 { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 4 * (var(--sbtn) + var(--sgap))); }
+#btnVoice > svg { width: 26px; height: 26px; }
+#btnVoice[data-phase='rec'] { background: #E8304A; color: #fff; animation: vm-pulse 1.2s ease-out infinite; }
+#btnVoice[data-phase='pending'] { background: #8E5CF7; color: #fff; }
+#btnVoice .vm-count { font: 700 22px/1 var(--font-sans, system-ui); }
+#btnVoice .vm-count.small { position: absolute; right: 6px; bottom: 5px; font-size: 12px; }
+#btnVoice .vm-x { font: 700 22px/1 var(--font-sans, system-ui); }
+#btnVoice .vm-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: vm-rot .8s linear infinite; }
+@keyframes vm-pulse { 0% { box-shadow: 0 0 0 0 rgba(232, 48, 74, .55); } 100% { box-shadow: 0 0 0 18px rgba(232, 48, 74, 0); } }
+@keyframes vm-rot { to { transform: rotate(360deg); } }
+.vm-play { width: 100%; margin: 6px 0 4px; }
+body[data-nav='search'] #btnVoice, body[data-nav='preview'] #btnVoice { display: none !important; }

@@ -33,6 +33,7 @@ import { fetchDriveTime, reverseGeocode } from './nav.js';
 import { fmtDur } from './nav-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
+import * as vm from './voicemsg.js';
 
 const BG = registerPlugin('BackgroundGeolocation');
 export const Koe = registerPlugin('Koe', {
@@ -113,6 +114,8 @@ const DEFAULT_PREFS = {
   signal: true, // liikennevalokamerat (OSM enforcement=traffic_signals)
   haptics: true, // värinäpalaute (vain sovelluksessa)
   meIcon: 'arrow', // oman sijainnin merkki: arrow | car | dot
+  voiceMsg: true, // kuljettajien ääniviestit: ilmoitus ja merkit kartalla (Pekka 19.12., prototyyppi)
+  voiceAutoplay: true, // viesti soitetaan heti ilmoituksen jälkeen
 };
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
@@ -161,7 +164,7 @@ function setAllItems() {
   const rest = S.places.filter((p) => shownKind(p.kind));
   // Sääalueet eivät ole pistevaroituksia (ei puhetta); ne näkyvät kartalla ja ajossa vaaramerkkinä (updateHazard).
   alerts.setItems([...rest, ...S.live.filter((x) => x.kind !== 'weather')]);
-  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
+  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live, ...vm.items()]);
 }
 
 // Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
@@ -308,6 +311,7 @@ function onLocation(loc, err) {
   S.road = road;
   renderRoad(now);
   nav?.onLocation({ lat, lon });
+  vm.onLocation({ lat, lon, speed: r.speed, heading: r.heading ?? trackHeading(track), road: S.road ?? null, now });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
@@ -914,6 +918,10 @@ function renderSaved() {
 }
 
 function renderDetails(key) {
+  if (String(key).startsWith('voice:')) {
+    const html = vm.detailHtml(key, iconHtml);
+    return html && openSheet('details', '', html);
+  }
   const all = [...S.camItems, ...S.places, ...S.live];
   const it = all.find((x) => x.key === key);
   if (!it) return;
@@ -970,7 +978,8 @@ function menuTabHtml(tab) {
     return (
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
-      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat'))
+      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat')) +
+      grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa') + sw('voiceAutoplay', prefs.voiceAutoplay, 'Soita viesti heti'), 'Mikrofoninapilla voit nauhoittaa muille viestin, esim. "poroja tiellä". Viesti on voimassa 30 min.')
     );
   if (tab === 'sound')
     return (
@@ -1080,6 +1089,8 @@ async function soundTest() {
 }
 
 function onSheetClick(e) {
+  const vmPlay = e.target.closest('[data-vm-play]');
+  if (vmPlay) return vm.playMessage(vmPlay.dataset.vmPlay);
   const tog = e.target.closest('.dt-toggle');
   if (tog) {
     // Pitkä rivi (esim. ajokelin maakunnat) auki ja kiinni paikallaan.
@@ -1192,6 +1203,21 @@ async function boot() {
   // Pekka 19.12. (2.): yleinen kamerakuvake, koska napilla voi merkitä myös liikennevalo- ym. kameroita.
   $('btnMark').innerHTML = `<span class="mark-ico"><svg class="cam-gen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.6l1.6-2.3h5.6l1.6 2.3H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></svg><svg class="mark-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>`;
   $('btnMark').onclick = markCam;
+  vm.initVoiceMsg({
+    button: $('btnVoice'),
+    Koe,
+    prefs,
+    flash,
+    log,
+    haptic: (k) => (k === 'success' ? haptic.selection() : haptic.impact()),
+    speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'vm' }).catch(() => {}),
+    announce: (text, item, d, id) => announce(text, item, d, id),
+    getLoc: () => S.lastLoc,
+    getRoad: () => S.road ?? null,
+    onRoute: () => (nav && nav.state() === 'drive' ? (la, lo) => nav.onRoute(la, lo, 150) : null),
+    onChange: () => setAllItems(),
+    isDriving,
+  });
   $('flash').onclick = hideFlash;
   $('hazTri').innerHTML = HAZARD_SVG;
   $('hazTri').onclick = () => S.hazard && ($('hazard').classList.contains('open') ? renderDetails(S.hazard.key) : hazardOpen(true));
@@ -1254,7 +1280,8 @@ async function boot() {
 
   mapView = createMap($('map'), {
     onPick: (key) => {
-      if (!isStopped()) return;
+      // Ääniviestin voi toistaa myös ajossa (Pekka 19.12.), muut tiedot vasta pysähtyneenä.
+      if (!isStopped() && !String(key).startsWith('voice:')) return;
       renderDetails(key);
     },
     onFollow: setFollowBtn,

@@ -13,6 +13,7 @@ export const KIND_STYLE = {
   weather: { color: '#FEB70C', glyph: '⚠️', prio: 1, label: 'Huono ajokeli' },
   camp: { color: '#2E7DD7', glyph: '⛺', prio: 6, label: 'Leirintäalue' },
   caravan: { color: '#2E7DD7', glyph: '🚐', prio: 6, label: 'Matkailuvaunualue' },
+  voice: { color: '#8E5CF7', glyph: '🎙', prio: 1, label: 'Kuljettajan ääniviesti' },
 };
 
 // Pekka 15.12.: huoltoasemallakin pyöreä kuvake kuten muilla kohteilla (neliömerkki poistettu).

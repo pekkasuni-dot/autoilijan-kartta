@@ -20,6 +20,7 @@ export const PIN_COLORS = {
   weather: '#FEB70C',
   camp: SIGN_BLUE,
   caravan: SIGN_BLUE,
+  voice: '#8E5CF7', // kuljettajien ääniviestit (violetti, ei sekoitu muihin)
 };
 
 // Kallistettu pisara (Pekka 19.12., Googlen kameramerkin malli): ääriviiva kiertyy kärjen ympäri, kuvio pysyy pystyssä.
@@ -218,6 +219,23 @@ const GLYPH = {
     g.fillStyle = PIN_COLORS.accident;
     g.fill(new Path2D('M-2.6 -5.6 L-1.6 -5.6 L-1.6 -2.8 L-4.6 -2.8 Z M0 -5.6 L3.8 -5.6 L5.8 -2.8 L0 -2.8 Z'));
     g.restore();
+  },
+  // Kuljettajan ääniviesti: valkoinen mikrofoni.
+  voice(g) {
+    g.fillStyle = '#fff';
+    g.strokeStyle = '#fff';
+    g.beginPath();
+    g.roundRect(-4.5, -12, 9, 15, 4.5);
+    g.fill();
+    g.lineWidth = 2.4;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(0, -2, 8, 0.15 * Math.PI, 0.85 * Math.PI);
+    g.moveTo(0, 6);
+    g.lineTo(0, 11);
+    g.moveTo(-5, 11);
+    g.lineTo(5, 11);
+    g.stroke();
   },
   disruption(g) {
     g.fillStyle = '#fff';

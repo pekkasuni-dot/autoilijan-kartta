@@ -4,6 +4,7 @@ import CoreLocation
 import AVFoundation
 import Capacitor
 import CallKit
+import Speech
 
 /// Natiivi vertailuosa (kehitysversiossa: taustakatkojen loki ja vertailulaskenta, päätös 7.12.2026) ja puhe.
 /// 1) Vertailumoottori: oma sijaintikuuntelija ja sama varoituslogiikka kuin selainosassa
@@ -26,6 +27,12 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         CAPPluginMethod(name: "setAudio", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "beep", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "callState", returnType: CAPPluginReturnPromise),
+        // Kuljettajien ääniviestit (VoiceClips alempana)
+        CAPPluginMethod(name: "recStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recCancel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playClip", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopClip", returnType: CAPPluginReturnPromise),
     ]
 
     /// Varoitusten oma voimakkuus 0.2–1 suhteessa puhelimen äänenvoimakkuuteen (iOS ei salli sovelluksen ylittää sitä).
@@ -35,6 +42,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
     private let callObserver = CXCallObserver()
     private var beepPlayer: AVAudioPlayer?
     private var inCall: Bool { callObserver.calls.contains { !$0.hasEnded } }
+    let clips = VoiceClips()
 
     private var manager: CLLocationManager?
     private let synth = AVSpeechSynthesizer()
@@ -139,6 +147,94 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
 
     @objc func callState(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["inCall": self.inCall]) }
+    }
+
+    // MARK: - Kuljettajien ääniviestit
+
+    /// Nauhoitus alkaa (mikrofonilupa kysytään ensimmäisellä kerralla). Muu ääni pysähtyy nauhoituksen ajaksi.
+    @objc func recStart(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.inCall { return call.reject("Puhelu käynnissä", "call") }
+            self.pendingRelease?.cancel()
+            if self.synth.isSpeaking { self.synth.stopSpeaking(at: .immediate) }
+            self.clips.start(maxSeconds: call.getDouble("maxMs").map { $0 / 1000 } ?? 15) { err in
+                if let err = err {
+                    self.log("rec-err", ["msg": err])
+                    self.releaseAudioSoon()
+                    call.reject(err, err == "denied" ? "denied" : "rec")
+                } else {
+                    self.log("rec-start", [:])
+                    call.resolve()
+                }
+            }
+        }
+    }
+
+    /// Nauhoitus loppuu. Palauttaa äänen (base64, AAC m4a), keston, voimakkaimman kohdan (dB) ja
+    /// Applen puheentunnistuksen tekstin (suomi), jolla tarkistetaan puhe ja kirosanat ennen lähetystä.
+    @objc func recStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.clips.stop { res in
+                self.releaseAudioSoon()
+                guard let res = res else { return call.reject("Ei nauhoitusta", "none") }
+                self.log("rec-stop", ["ms": res.durationMs, "peakDb": res.peakDb, "chars": res.transcript.count, "bytes": res.data.count])
+                call.resolve([
+                    "audio": res.data.base64EncodedString(),
+                    "mime": "audio/mp4",
+                    "durationMs": res.durationMs,
+                    "peakDb": res.peakDb,
+                    "transcript": res.transcript,
+                    "recognized": res.recognized,
+                ])
+            }
+        }
+    }
+
+    @objc func recCancel(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.clips.cancel()
+            self.releaseAudioSoon()
+            call.resolve()
+        }
+    }
+
+    /// Soittaa ääniviestin (base64) ja palaa, kun se on soitettu. Odottaa, että mahdollinen puhe ("Kuljettajan ääniviesti...") on ensin loppunut.
+    /// Musiikki pysähtyy kuten puheessa ja jatkuu lopuksi. Puhelun aikana ei soiteta.
+    @objc func playClip(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("audio"), let data = Data(base64Encoded: b64) else { return call.reject("Ei ääntä") }
+        let id = call.getString("id") ?? ""
+        DispatchQueue.main.async {
+            if self.inCall {
+                self.log("clip-skip", ["id": id, "why": "call"])
+                return call.resolve(["played": false])
+            }
+            func go(_ tries: Int) {
+                if self.synth.isSpeaking && tries < 100 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { go(tries + 1) }
+                    return
+                }
+                self.pendingRelease?.cancel()
+                // Lupaus täyttyy, kun viesti on soitettu loppuun (sovellus soittaa useamman viestin peräkkäin).
+                let ok = self.clips.play(data, volume: self.voiceVolume) {
+                    self.releaseAudioSoon()
+                    call.resolve(["played": true])
+                }
+                self.log("clip-play", ["id": id, "ok": ok, "app": self.appState()])
+                if !ok {
+                    self.releaseAudioSoon()
+                    call.resolve(["played": false])
+                }
+            }
+            go(0)
+        }
+    }
+
+    @objc func stopClip(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.clips.stopPlay()
+            self.releaseAudioSoon()
+            call.resolve()
+        }
     }
 
     /// Ylinopeuden äänimerkki: kaksi lyhyttä piippausta. Soi musiikin päälle (ei pysäytä eikä hiljennä sitä),
@@ -351,7 +447,7 @@ public class KoePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, 
         pendingRelease?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
-            if self.synth.isSpeaking || self.beepPlayer?.isPlaying == true { return self.releaseAudioSoon() }
+            if self.synth.isSpeaking || self.beepPlayer?.isPlaying == true || self.clips.busy { return self.releaseAudioSoon() }
             let session = AVAudioSession.sharedInstance()
             do {
                 try session.setActive(false, options: .notifyOthersOnDeactivation)
@@ -537,5 +633,165 @@ struct WarnEngine {
         }
         prev = (lat, lon, time)
         return out
+    }
+}
+
+// MARK: - Ääniviestien nauhoitus, puheentunnistus ja toisto
+
+/// Kuljettajien ääniviestit (Pekka 19.12.2026). AVAudioRecorder (AAC 22 kHz mono 32 kbit/s, 15 s noin 60 kt),
+/// SFSpeechURLRecognitionRequest (suomi) ja AVAudioPlayer. Kaikki pääsäikeessä.
+final class VoiceClips: NSObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
+    struct Result { let data: Data; let durationMs: Int; let peakDb: Double; let transcript: String; let recognized: Bool }
+
+    private var recorder: AVAudioRecorder?
+    private var player: AVAudioPlayer?
+    private var meter: Timer?
+    private var peak: Float = -160
+    private var started = Date()
+    private var onPlayDone: (() -> Void)?
+    private var task: SFSpeechRecognitionTask?
+
+    var busy: Bool { recorder?.isRecording == true || player?.isPlaying == true }
+
+    private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("aaniviesti.m4a") }
+
+    func start(maxSeconds: Double, done: @escaping (String?) -> Void) {
+        cancel()
+        let begin: () -> Void = {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .defaultToSpeaker])
+                try session.setActive(true)
+                let settings: [String: Any] = [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: 22050,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderBitRateKey: 32000,
+                    AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+                ]
+                try? FileManager.default.removeItem(at: self.url)
+                let r = try AVAudioRecorder(url: self.url, settings: settings)
+                r.delegate = self
+                r.isMeteringEnabled = true
+                guard r.record(forDuration: maxSeconds + 0.5) else { return done("record") }
+                self.recorder = r
+                self.peak = -160
+                self.started = Date()
+                self.meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                    guard let self = self, let r = self.recorder, r.isRecording else { return }
+                    r.updateMeters()
+                    self.peak = max(self.peak, r.peakPower(forChannel: 0))
+                }
+                done(nil)
+            } catch {
+                done(error.localizedDescription)
+            }
+        }
+        // Mikrofonilupa ja puheentunnistuslupa (puhehaku on voinut kysyä jo).
+        let askSpeech: () -> Void = {
+            if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
+                SFSpeechRecognizer.requestAuthorization { _ in DispatchQueue.main.async { begin() } }
+            } else {
+                begin()
+            }
+        }
+        let granted: (Bool) -> Void = { ok in
+            DispatchQueue.main.async { ok ? askSpeech() : done("denied") }
+        }
+        if #available(iOS 17.0, *) {
+            AVAudioApplication.requestRecordPermission(completionHandler: granted)
+        } else {
+            AVAudioSession.sharedInstance().requestRecordPermission(granted)
+        }
+    }
+
+    func stop(done: @escaping (Result?) -> Void) {
+        guard let r = recorder else { return done(nil) }
+        let ms = Int(min(r.currentTime > 0 ? r.currentTime : Date().timeIntervalSince(started), 60) * 1000)
+        r.stop()
+        recorder = nil
+        meter?.invalidate()
+        meter = nil
+        let peakDb = Double(peak)
+        guard let data = try? Data(contentsOf: url), data.count > 0 else { return done(nil) }
+        transcribe { text, ok in
+            done(Result(data: data, durationMs: ms, peakDb: peakDb, transcript: text, recognized: ok))
+        }
+    }
+
+    /// Applen puheentunnistus nauhoitetusta tiedostosta (suomi). Aikaraja 12 s. ok = tunnistus onnistui
+    /// (tyhjä teksti ja ok = ei puhetta; ok = false = tunnistus ei ollut käytettävissä).
+    private func transcribe(_ done: @escaping (String, Bool) -> Void) {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized,
+              let rec = SFSpeechRecognizer(locale: Locale(identifier: "fi-FI")), rec.isAvailable else { return done("", false) }
+        let req = SFSpeechURLRecognitionRequest(url: url)
+        req.shouldReportPartialResults = false
+        if #available(iOS 16.0, *) { req.addsPunctuation = false }
+        var finished = false
+        let finish: (String, Bool) -> Void = { t, ok in
+            DispatchQueue.main.async {
+                if finished { return }
+                finished = true
+                done(t, ok)
+            }
+        }
+        task = rec.recognitionTask(with: req) { result, error in
+            if let result = result, result.isFinal { return finish(result.bestTranscription.formattedString, true) }
+            if let error = error as NSError? {
+                // 1110 = "No speech detected": tunnistus toimi, puhetta ei ollut.
+                finish("", error.code == 1110)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            self?.task?.cancel()
+            finish("", false)
+        }
+    }
+
+    func cancel() {
+        recorder?.stop()
+        recorder?.deleteRecording()
+        recorder = nil
+        meter?.invalidate()
+        meter = nil
+        task?.cancel()
+        task = nil
+    }
+
+    func play(_ data: Data, volume: Float, done: @escaping () -> Void) -> Bool {
+        stopPlay()
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, options: [])
+            try session.setActive(true)
+            let p = try AVAudioPlayer(data: data)
+            p.delegate = self
+            p.volume = volume
+            guard p.play() else { return false }
+            player = p
+            onPlayDone = done
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func stopPlay() {
+        player?.stop()
+        player = nil
+        let d = onPlayDone
+        onPlayDone = nil
+        d?()
+    }
+
+    func audioPlayerDecodeErrorDidOccur(_ p: AVAudioPlayer, error: Error?) {
+        audioPlayerDidFinishPlaying(p, successfully: false)
+    }
+
+    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
+        player = nil
+        let d = onPlayDone
+        onPlayDone = nil
+        d?()
     }
 }

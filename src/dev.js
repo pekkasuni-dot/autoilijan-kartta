@@ -7,6 +7,7 @@ import { log, onLine, recent, readRows, uriOf, DIR } from './log.js';
 import { S, ls, devApi, testPoints, flash, BUILD } from './main.js';
 import { PMTILES_URL } from './map.js';
 import { PLACES_URL } from './places.js';
+import { serverUrl, setServerUrl, voiceDebug } from './voicemsg.js';
 
 const native = Capacitor.isNativePlatform();
 let host = null;
@@ -45,9 +46,22 @@ export function renderDev(el) {
       <tr><td>Versio</td><td>${BUILD.slice(0, 7)}</td></tr>
     </table>
 
+    <h3>Ääniviestit (prototyyppi)</h3>
+    <table>
+      <tr><td>Palvelin</td><td>${serverUrl() ? serverUrl().replace(/^https:\/\//, '') : 'ei asetettu'}</td></tr>
+      <tr><td>Tila</td><td>${(() => { const v = voiceDebug(); return `${v.messages} viestiä lähellä, omia ${v.mine}, lähetetty ${v.sent}, viimeksi ${fmtTime(v.lastOk)}${v.errors ? `, virheitä ${v.errors} (${v.lastError})` : ''}, keskinopeus ${v.avgKmh} km/h`; })()}</td></tr>
+    </table>
+    <label class="hint">Palvelimen osoite (tyhjä = käännöksen oletus)<input id="vmUrl" type="url" value="${localStorage.getItem('viestitUrl') ? serverUrl() : ''}" placeholder="https://…workers.dev" style="width:100%"></label>
+    <label class="hint"><input type="checkbox" id="vmOwn" ${ls.get('vmOwn', false) ? 'checked' : ''}/> Ilmoita myös omista viesteistä (testaus yksin)</label>
+
     <h3>Loki <label class="hint"><input type="checkbox" id="showPos" /> sijainnit</label></h3>
     <div id="log"></div>`;
   el.onclick = onClick;
+  el.querySelector('#vmUrl').onchange = (e) => {
+    setServerUrl(e.target.value);
+    flash(serverUrl() ? 'Ääniviestien palvelin asetettu.' : 'Ääniviestien palvelin: käännöksen oletus.', 3000, 'ok');
+  };
+  el.querySelector('#vmOwn').onchange = (e) => ls.set('vmOwn', e.target.checked);
   const box = el.querySelector('#log');
   for (const row of recent().slice(-60)) addLine(box, row);
 }

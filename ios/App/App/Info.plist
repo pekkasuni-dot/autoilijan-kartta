@@ -21,9 +21,9 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Mikrofonia käytetään, kun haluat sanoa määränpään ääneen.</string>
+	<string>Mikrofonia käytetään, kun sanot määränpään ääneen tai nauhoitat ääniviestin muille kuljettajille.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Puheentunnistuksella sanomasi osoite kirjoitetaan hakuun.</string>
+	<string>Puheentunnistuksella sanomasi osoite kirjoitetaan hakuun, ja ääniviestistä tarkistetaan ennen lähetystä, että siinä on puhetta eikä kirosanoja.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Sijaintia käytetään varoittamaan edessä olevista nopeuskameroista, onnettomuuksista, ruuhkista ja tietöistä.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

@@ -66,6 +66,24 @@ jobs:
           npm run places | tee places.txt
           echo "::notice::$(tail -1 places.txt)"
 
+      # Kuljettajien ääniviestien palvelimen osoite (worker/, .github/workflows/worker.yml): repon muuttuja VIESTIT_URL
+      # tai Cloudflare-tilin workers.dev-osoite. Ilman niitä ääniviestit eivät ole käytössä.
+      - name: Ääniviestien palvelin
+        id: viestit
+        env:
+          VIESTIT_URL: ${{ vars.VIESTIT_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          URL="$VIESTIT_URL"
+          if [ -z "$URL" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            SUB=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty' || true)
+            [ -n "$SUB" ] && URL="https://autokartta-viestit.$SUB.workers.dev"
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "::notice::Ääniviestien palvelin: ${URL:-ei käytössä}"
+
       - name: Web-build
         run: npm run build
         env:
@@ -74,6 +92,7 @@ jobs:
           VITE_PLACES_URL: ${{ vars.PLACES_URL }}
           VITE_DIGITRANSIT_KEY: ${{ secrets.DIGITRANSIT_KEY }}
           VITE_ORS_KEY: ${{ secrets.ORS_KEY }}
+          VITE_VIESTIT_URL: ${{ steps.viestit.outputs.url }}
 
       - name: Capacitor sync (pod install)
         run: npx cap sync ios
