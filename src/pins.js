@@ -189,7 +189,36 @@ const GLYPH = {
   },
   camp: (g) => signGlyph(g, 'camp', 34),
   caravan: (g) => signGlyph(g, 'caravan', 34),
-  accident: (g) => text(g, '!', 23, '#fff', 1, 900),
+  // Onnettomuus (Pekka 19.12., vaihtoehto B): yksi auto sivulta ja keltainen törmäystähti keulan edessä. Yksi auto,
+  // koska ilmoituksista ei tiedetä osallisten määrää. Suomessa ei ole virallista onnettomuusmerkkiä.
+  accident(g) {
+    g.save();
+    g.translate(8.5, -6.5);
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 3.6 : 8.2;
+      const a = (i * Math.PI) / 8 - Math.PI / 2;
+      g.lineTo(r * Math.cos(a), r * Math.sin(a));
+    }
+    g.closePath();
+    g.fillStyle = '#FFD200';
+    g.fill();
+    g.restore();
+    g.save();
+    g.translate(-2.5, 3.5);
+    g.rotate(0.1);
+    g.scale(1.12, 1.12);
+    g.fillStyle = '#fff';
+    g.fill(new Path2D('M-10 3 L-10 -1 Q-9 -2 -6 -2.5 L-3.5 -6.5 Q-3 -7 -2 -7 L4 -7 Q5 -7 5.5 -6.3 L8 -2.5 Q10 -2 10.5 -0.5 L10.5 3 Z'));
+    for (const x of [-6, 6]) {
+      g.beginPath();
+      g.arc(x, 3.5, 2.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = PIN_COLORS.accident;
+    g.fill(new Path2D('M-2.6 -5.6 L-1.6 -5.6 L-1.6 -2.8 L-4.6 -2.8 Z M0 -5.6 L3.8 -5.6 L5.8 -2.8 L0 -2.8 Z'));
+    g.restore();
+  },
   disruption(g) {
     g.fillStyle = '#fff';
     g.fill(new Path2D('M0 -12 12 9H-12Z'));
