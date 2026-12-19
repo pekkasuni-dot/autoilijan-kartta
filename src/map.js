@@ -242,8 +242,8 @@ function style(url) {
 
 // Oman sijainnin merkit (Valikko > Kartta > Oma sijainti). Ilman kulkusuuntaa näytetään aina piste.
 const ME_SVG = {
-  arrow: '<svg viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 33.5 35 20 27.5 6.5 35Z" fill="#02DDFB" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
-  car: '<svg viewBox="0 0 40 40" width="40" height="40"><rect x="10" y="4" width="20" height="32" rx="7" fill="#02DDFB" stroke="#fff" stroke-width="2.4"/><path d="M13.5 13.5q6.5-3 13 0l-1.5 5h-10z" fill="#011230"/><path d="M14.5 28.5h11l1.2 3.5q-6.7 2-13.4 0z" fill="#011230"/></svg>',
+  arrow: '<svg viewBox="0 0 40 40" width="52" height="52"><path d="M20 3 33.5 35 20 27.5 6.5 35Z" fill="#02DDFB" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
+  car: '<svg viewBox="0 0 40 40" width="52" height="52"><rect x="10" y="4" width="20" height="32" rx="7" fill="#02DDFB" stroke="#fff" stroke-width="2.4"/><path d="M13.5 13.5q6.5-3 13 0l-1.5 5h-10z" fill="#011230"/><path d="M14.5 28.5h11l1.2 3.5q-6.7 2-13.4 0z" fill="#011230"/></svg>',
   dot: '',
 };
 

@@ -544,8 +544,9 @@ export function flash(msg, ms = 7000, icon = 'info') {
   const el = $('flash');
   el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FLASH_ICO[icon] || FLASH_ICO.info}</svg><span></span>`;
   el.querySelector('span').textContent = msg;
-  const above = document.body.dataset.nav === 'drive' ? $('navBanner') : $('next');
-  el.style.top = `${Math.round(above.getBoundingClientRect().bottom + 8)}px`;
+  // Yläkorttia ei enää ole: ilmoitus ylälaitaan, navigoidessa ohjebannerin alle.
+  const top = document.body.dataset.nav === 'drive' ? $('navBanner').getBoundingClientRect().bottom + 8 : null;
+  el.style.top = top == null ? '' : `${Math.round(top)}px`;
   el.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
   clearTimeout(flash.t);
@@ -563,8 +564,9 @@ function renderNext() {
   const top = S.top; // pysyy samana, kunnes ohitettu (next-pure.js)
   // Kortti pienenee takaisin 10 s kuluttua tai kun kohde on ohitettu.
   const still = S.next && S.lastAhead.some((x) => x.item.key === S.next.item.key);
-  // Navigoidessa kupla pysyy keltaisena varoituksesta siihen asti, kun kohde on ohitettu (Pekka 19.12.).
-  const navDrive = document.body.dataset.nav === 'drive';
+  // Kohde näkyy kuplana vasemmalla alhaalla myös ilman navigointia (Pekka 19.12.). Kupla pysyy keltaisena
+  // varoituksesta siihen asti, kun kohde on ohitettu.
+  const navDrive = true;
   const alerting = S.next && ((navDrive && still && S.next.alertUntil > Date.now() - 30 * 60000) || (S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000)));
   card.classList.toggle('alert', !!alerting);
   const it = alerting ? S.next.item : top?.item;
