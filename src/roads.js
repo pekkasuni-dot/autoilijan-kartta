@@ -64,7 +64,8 @@ function shieldLayer() {
       'icon-image': ['concat', 'fish:', ['to-string', ['get', 'n']]],
       'icon-size': 1,
       'icon-padding': 6,
-      'icon-allow-overlap': false,
+      // Päällekkäisyys hoidetaan itse (pickShields); muuten kilvet välkkyvät nimien kanssa ajon aikana (Pekka 19.12.).
+      'icon-allow-overlap': true,
       'symbol-sort-key': ['get', 'rank'],
     },
   };
@@ -76,7 +77,8 @@ function shieldLayer() {
  */
 export function pickShields(cands, { origin = [0, 0], minSame = 320, minAny = 56 } = {}) {
   const d0 = (c) => Math.hypot(c.x - origin[0], c.y - origin[1]);
-  const sorted = cands.slice().sort((a, b) => d0(a) - d0(b));
+  // Jo näkyvät kilvet (keep) ensin, jotta ne pysyvät paikallaan eivätkä hypi (Pekka 19.12.).
+  const sorted = cands.slice().sort((a, b) => (b.keep ? 1 : 0) - (a.keep ? 1 : 0) || d0(a) - d0(b));
   const out = [];
   for (const c of sorted) {
     let ok = true;

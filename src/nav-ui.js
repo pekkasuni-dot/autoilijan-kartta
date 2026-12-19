@@ -112,6 +112,8 @@ export function createNav(hooks) {
       paint: { 'line-color': ['case', ['==', ['get', 'sel'], 1], '#1B2FA8', '#5B6BB0'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 6, 12, 10, 16, 16] } }, before);
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'sel'] },
       paint: { 'line-color': ['case', ['==', ['get', 'sel'], 1], ROUTE_BLUE, ROUTE_ALT], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 4, 12, 7, 16, 12] } }, before);
+    // Tienumerot reittiviivan päälle (Pekka 19.12.: jäivät sinisen reitin alle).
+    if (map.getLayer('fi_shields')) map.moveLayer('fi_shields', before);
     map.on('click', 'route-line', (e) => {
       if (state !== 'preview') return;
       const i = e.features?.[0]?.properties?.idx;

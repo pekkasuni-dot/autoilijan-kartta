@@ -563,7 +563,9 @@ function renderNext() {
   const top = S.top; // pysyy samana, kunnes ohitettu (next-pure.js)
   // Kortti pienenee takaisin 10 s kuluttua tai kun kohde on ohitettu.
   const still = S.next && S.lastAhead.some((x) => x.item.key === S.next.item.key);
-  const alerting = S.next && S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000);
+  // Navigoidessa kupla pysyy keltaisena varoituksesta siihen asti, kun kohde on ohitettu (Pekka 19.12.).
+  const navDrive = document.body.dataset.nav === 'drive';
+  const alerting = S.next && ((navDrive && still && S.next.alertUntil > Date.now() - 30 * 60000) || (S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000)));
   card.classList.toggle('alert', !!alerting);
   const it = alerting ? S.next.item : top?.item;
   // Varoituksen aikana etäisyys päivittyy, jos kohde on yhä edessä.
@@ -601,7 +603,6 @@ function renderNext() {
     return;
   }
   // Kamera, jonka rajoitus tiedetään: iso rajoitusmerkki kuvakkeena (Pekka 17.12.), muuten suomalainen kameramerkki.
-  const navDrive = document.body.dataset.nav === 'drive';
   // Navigoinnin alapalkissa kamera = suomalainen keltainen kameramerkki, ettei sekoitu rajoitusmerkkiin (Pekka 19.12.).
   if (navDrive && it.kind === 'camera') $('nextIcon').innerHTML = iconHtml('camera', { camType: it.camType });
   else $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
@@ -1072,9 +1073,11 @@ async function boot() {
     flash,
     log,
     speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'nav' }).catch(() => {}),
-    onState: () => {
+    onState: (st) => {
       closeSheet();
       renderNext();
+      // Oma sijainti alapalkin ja kamerakuplan yläpuolelle (Pekka 19.12.: jäi palkin taakse).
+      mapView.setBottomInset(st === 'drive' ? $('navBottom').getBoundingClientRect().height + 64 : 0);
     },
   });
   $('btnSearch').onclick = () => nav.open();

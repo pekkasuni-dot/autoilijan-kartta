@@ -289,12 +289,18 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   // vain noin 40 % ruudun korkeuden välein. Ehdokkaat 110 px välein teiden varrelta.
   let shieldAt = 0;
   let shieldTimer = 0;
+  let shownShields = [];
+  let shieldKey = '';
   const updateShields = () => {
     shieldTimer = 0;
     shieldAt = Date.now();
     if (!map.getSource(SHIELD_SOURCE) || !map.getSource('protomaps')) return;
     const z = map.getZoom();
-    if (z < 9) return map.getSource(SHIELD_SOURCE).setData({ type: 'FeatureCollection', features: [] });
+    if (z < 9) {
+      shownShields = [];
+      shieldKey = '';
+      return map.getSource(SHIELD_SOURCE).setData({ type: 'FeatureCollection', features: [] });
+    }
     const { width: W, height: H } = map.getCanvas().getBoundingClientRect();
     const cands = [];
     let feats = [];
@@ -328,14 +334,25 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         }
       }
     }
+    // Edelliset kilvet pysyvät maantieteellisesti paikallaan, kun ne ovat yhä ruudulla ja tie näkyy yhä.
+    const nums = new Set(cands.map((c) => c.n));
+    for (const k of shownShields) {
+      if (!nums.has(k.n) || z < shieldMinZoom(k.n)) continue;
+      const p = map.project(k.ll);
+      if (p.x > 20 && p.x < W - 20 && p.y > 40 && p.y < H - 20) cands.push({ n: k.n, x: p.x, y: p.y, ll: k.ll, keep: true });
+    }
     const minSame = Math.max(260, 0.4 * H);
     const picked = pickShields(cands, { origin: [W / 2, H * 0.75], minSame });
+    shownShields = picked.map((c) => {
+      const ll = c.ll || map.unproject([c.x, c.y]);
+      return { n: c.n, ll: [ll.lng ?? ll[0], ll.lat ?? ll[1]] };
+    });
+    const key = shownShields.map((k) => `${k.n}@${k.ll[0].toFixed(6)},${k.ll[1].toFixed(6)}`).join('|');
+    if (key === shieldKey) return;
+    shieldKey = key;
     map.getSource(SHIELD_SOURCE).setData({
       type: 'FeatureCollection',
-      features: picked.map((c, i) => {
-        const ll = map.unproject([c.x, c.y]);
-        return { type: 'Feature', geometry: { type: 'Point', coordinates: [ll.lng, ll.lat] }, properties: { n: c.n, rank: i } };
-      }),
+      features: shownShields.map((k, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: k.ll }, properties: { n: k.n, rank: i } })),
     });
   };
   const queueShields = () => {
@@ -591,6 +608,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   let follow = true;
   let lastH = null;
   let fix = null; // viimeisin sijainti {lat, lon, heading, speed, t}
+  let bottomInset = 0;
   let shown = null; // näytetty (pehmennetty) {lat, lon, h, zoom}
   let rafId = 0;
   let lastFrame = 0;
@@ -635,7 +653,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         bearing: northUp ? 0 : shown.h,
         pitch: shown.pitch,
         zoom: shown.zoom,
-        padding: { top: Math.round(h * (northUp ? 0.2 : 0.5)), bottom: 0, left: 0, right: 0 },
+        // bottomInset: navigoinnin alapalkki ei saa peittää omaa sijaintia (Pekka 19.12.).
+        padding: { top: Math.round((h - bottomInset) * (northUp ? 0.2 : 0.5)), bottom: bottomInset, left: 0, right: 0 },
       });
     }
     // Silmukka pysähtyy, kun uutta sijaintia ei ole tullut 5 sekuntiin (auto seisoo tai signaali puuttuu).
@@ -761,6 +780,11 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       follow = true;
       onFollow?.(true);
       if (fix && !rafId) rafId = requestAnimationFrame(anim);
+    },
+    /** Alareunan peitetty korkeus (px), jonka yläpuolelle oma sijainti sijoitetaan. */
+    setBottomInset(px) {
+      bottomInset = Math.max(0, Math.round(px || 0));
+      if (follow && fix && !rafId) rafId = requestAnimationFrame(anim);
     },
     /** Seuranta pois ohjelmallisesti (reittinäkymä näyttää koko reitin). */
     unfollow() {
