@@ -354,3 +354,5 @@ body .hazard { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 
 #nextIcon { display: flex; align-items: center; justify-content: center; flex: none; } /* kuvake pystysuunnassa keskelle (Pekka 19.12.) */
 #nextIcon .kicon .cam-sign { display: block; }
 body .next .kicon.cam { width: 36px; height: 36px; }
+body .speedo .speed-now { transform: translateY(2px); } /* luku hieman alemmas (Pekka 19.12.) */
+body .speedo .speed-now small { line-height: 1; margin-top: 0; }
