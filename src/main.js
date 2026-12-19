@@ -8,6 +8,7 @@
 import './vendor/suni-ui/suni-ui.css';
 import './vendor/suni-ui/suni-ui.js';
 import { haptic, hapticsSupported, initHaptics } from './haptics.js';
+import { voiceSupported } from './voice.js';
 import './style.css';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
@@ -1271,6 +1272,7 @@ async function boot() {
     flash,
     log,
     saved: () => savedPlaces(),
+    haptic: () => haptic.impact(),
     speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'nav' }).catch(() => {}),
     onState: (st) => {
       closeSheet();
@@ -1285,7 +1287,9 @@ async function boot() {
   $('next').onclick = () => {
     if ($('next').dataset.key && !$('next').classList.contains('empty') && $('nextTag').textContent) openTag();
   };
-  $('hbSearch').onclick = () => nav.open();
+  // Mikrofoni hakupalkissa (Pekka 19.12.): avaa haun ja alkaa kuunnella heti.
+  $('hbSearch').onclick = (e) => nav.open({ voice: !!e.target.closest('#hbMic') });
+  $('hbMic').hidden = !(voiceSupported() || window.__voiceDemo);
   $('hbSaved').onclick = () => renderSaved();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));

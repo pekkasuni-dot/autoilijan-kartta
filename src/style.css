@@ -415,3 +415,14 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 .drop-pin { filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
 .sv-row { width: 100%; border: 0; background: none; color: inherit; text-align: left; }
 .hb-search { flex: 1; min-width: 0; }
+
+/* Puhehaku (Pekka 19.12.): mikrofoni hakupalkin oikeaan reunaan kuten Googlessa. */
+.hb-search > span:not(.hb-mic) { flex: 1; }
+.hb-mic { flex: none; width: 40px; height: 40px; margin-right: -10px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); }
+.hb-mic svg { width: 22px; height: 22px; }
+.hb-mic[hidden] { display: none; }
+.ns-mic { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--ink); display: grid; place-items: center; transition: background .2s, color .2s; }
+.ns-mic svg { width: 22px; height: 22px; }
+.ns-mic[hidden] { display: none; }
+.ns-mic.on { background: #E8304A; color: #fff; animation: micPulse 1.2s ease-in-out infinite; }
+@keyframes micPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(232,48,74,.55); } 50% { box-shadow: 0 0 0 9px rgba(232,48,74,0); } }

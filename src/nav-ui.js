@@ -6,6 +6,9 @@
 import * as maplibregl from 'maplibre-gl';
 import { shieldColors } from './roads.js';
 import { searchPlaces, fetchRoutes, navTestMode } from './nav.js';
+import { listen, stopListening, voiceSupported } from './voice.js';
+
+export const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, splitRefs, stepTitle, stepLead, stepText } from './nav-pure.js';
 
 const ROUTE_BLUE = '#4C6FFF';
@@ -53,6 +56,7 @@ const HTML = `
   <div class="ns-bar">
     <button id="nsBack" class="ns-back" aria-label="Takaisin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <input id="nsInput" type="search" placeholder="Hae osoitetta tai paikkaa" autocomplete="off" enterkeyhint="search">
+    <button id="nsMic" class="ns-mic" aria-label="Puhu osoite" hidden>${MIC_SVG}</button>
   </div>
   <div id="nsList" class="ns-list"></div>
 </div>
@@ -173,19 +177,49 @@ export function createNav(hooks) {
   let typeTimer = 0;
   $('nsInput').oninput = () => {
     clearTimeout(typeTimer);
-    typeTimer = setTimeout(async () => {
-      const seq = ++searchSeq;
-      if ($('nsInput').value.trim().length < 2) return showSaved();
-      try {
-        const list = await searchPlaces($('nsInput').value, hooks.getLoc());
-        if (seq === searchSeq) renderList(list, navTestMode && $('nsInput').value.trim().length >= 2 ? 'Testitila: haku toimii, kun osoitehaun avain on lisätty.' : '');
-      } catch (e) {
-        if (seq === searchSeq) renderList([], 'Haku ei onnistunut. Tarkista verkkoyhteys.');
-        hooks.log?.('nav-err', { what: 'search', msg: String(e?.message || e) });
-      }
-    }, 250);
+    typeTimer = setTimeout(runSearch, 250);
   };
-  $('nsBack').onclick = () => close();
+  async function runSearch() {
+    const seq = ++searchSeq;
+    if ($('nsInput').value.trim().length < 2) return showSaved();
+    try {
+      const list = await searchPlaces($('nsInput').value, hooks.getLoc());
+      if (seq === searchSeq) renderList(list, navTestMode && $('nsInput').value.trim().length >= 2 ? 'Testitila: haku toimii, kun osoitehaun avain on lisätty.' : '');
+    } catch (e) {
+      if (seq === searchSeq) renderList([], 'Haku ei onnistunut. Tarkista verkkoyhteys.');
+      hooks.log?.('nav-err', { what: 'search', msg: String(e?.message || e) });
+    }
+  }
+  $('nsBack').onclick = () => { stopListening(); close(); };
+
+  // --- Puhehaku ---
+  const micBtn = $('nsMic');
+  micBtn.hidden = !(voiceSupported() || window.__voiceDemo);
+  const PH = $('nsInput').placeholder;
+  async function voice() {
+    $('nsInput').blur();
+    try {
+      const text = await listen({
+        onState: (st) => {
+          micBtn.classList.toggle('on', st === 'listening');
+          $('nsInput').placeholder = st === 'listening' ? 'Puhu nyt…' : PH;
+          if (st === 'listening') hooks.haptic?.();
+        },
+        onText: (t) => { $('nsInput').value = t; },
+      });
+      hooks.log?.('voice', { len: text.length });
+      if (text) { $('nsInput').value = text; clearTimeout(typeTimer); runSearch(); }
+    } catch (e) {
+      micBtn.classList.remove('on');
+      $('nsInput').placeholder = PH;
+      const note = e?.code === 'denied'
+        ? 'Puhehaku tarvitsee luvan: Asetukset > Autokartta Dev > Mikrofoni ja Puheentunnistus.'
+        : 'Puheentunnistus ei ole nyt käytettävissä.';
+      renderList([], note);
+      hooks.log?.('nav-err', { what: 'voice', msg: String(e?.code || e?.message || e) });
+    }
+  }
+  micBtn.onclick = voice;
 
   // --- Reittinäkymä ---
   const pick = async (place) => {
@@ -320,13 +354,15 @@ export function createNav(hooks) {
     const list = hooks.saved?.() || [];
     renderList(list, list.length ? 'Tallennetut' : '');
   };
-  function open() {
+  function open(opts = {}) {
     setState('search');
     $('nsInput').value = '';
     showSaved();
-    setTimeout(() => $('nsInput').focus(), 50);
+    if (opts.voice && !micBtn.hidden) voice();
+    else setTimeout(() => $('nsInput').focus(), 50);
   }
   function close() {
+    stopListening();
     drive = null;
     dest = null;
     clearRoutes();

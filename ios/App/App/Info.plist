@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mikrofonia käytetään, kun haluat sanoa määränpään ääneen.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Puheentunnistuksella sanomasi osoite kirjoitetaan hakuun.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Sijaintia käytetään varoittamaan edessä olevista nopeuskameroista, onnettomuuksista, ruuhkista ja tietöistä.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
