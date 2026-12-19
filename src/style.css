@@ -7,7 +7,8 @@
   --on-accent: #011230;
   --auto-blue: #009df9;
   --auto-cyan: #02ddfb;
-  --bar-h: 0px; /* alapalkki poistettu 15.12., napit valikkonapin alla */
+  --bar-h: var(--homebar-h); /* alapalkki (Pekka 19.12.): haku ja nykyinen tie; ajossa navigoinnin alapalkki */
+  --homebar-h: 76px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; color: var(--ink); font-family: var(--font-sans); -webkit-user-select: none; user-select: none; }
@@ -37,7 +38,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
   border: 3px solid var(--k); background: var(--night); color: var(--k); font: 700 18px/1 -apple-system, system-ui, sans-serif; }
 
 /* Ilmoitus liukuu yläkortin alta (Pekka 12.12.). top asetetaan näytettäessä yläkortin alareunan mukaan. */
-.flash { position: fixed; z-index: 4; left: 10px; right: 68px; top: calc(env(safe-area-inset-top) + 96px); margin: 0;
+.flash { position: fixed; z-index: 4; left: 10px; right: 84px; top: calc(env(safe-area-inset-top) + 12px); margin: 0;
   display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; font-size: 15px; line-height: 1.35;
   background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); color: var(--ink);
   transform: translateY(-24px); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
@@ -63,17 +64,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 /* Valikkonapin alla pystyrivissä (Pekka 15.12.): Merkitse kamera, Äänet. */
 .side-btn { position: fixed; z-index: 6; right: 14px; width: var(--btn); height: var(--btn); min-width: var(--btn); min-height: var(--btn);
   padding: 0; display: grid; place-items: center; color: var(--ink); }
-.side-btn > svg { width: 22px; height: 22px; }
-:root { --col-top: calc(env(safe-area-inset-top) + 8px + var(--card-h) + 12px); }
-.side-1 { top: calc(var(--col-top) + var(--btn) + 12px); }
-.side-2 { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }
-.side-3 { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); bottom: auto; }
+.side-btn > svg { width: 26px; height: 26px; }
+/* Pekka 19.12.: napit Googlen kokoisiksi (mitattu: halkaisija 56 pt, väli 16 pt, 16 pt reunasta), osuvat ajaessa paremmin. */
+:root { --sbtn: 56px; --sgap: 16px; --col-top: calc(env(safe-area-inset-top) + 12px); }
+.menu-btn, .side-btn { width: var(--sbtn); height: var(--sbtn); min-width: var(--sbtn); min-height: var(--sbtn); right: 16px; }
+.menu-btn > svg { width: 26px; height: 26px; }
+/* Pekka 19.12. (2.): napit oikeaan alareunaan pinoksi alapalkin yläpuolelle (Googlen tapaan), valikko jää ylös.
+   Alin = oma sijainti, sen yllä äänet ja merkitse kamera. Alin nappi samalla korkeudella kuin nopeuskupla. */
+.side-s0, .side-s1, .side-s2 { top: auto; }
+.side-s0 { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px); }
+.side-s1 { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + var(--sbtn) + var(--sgap)); }
+.side-s2 { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 2 * (var(--sbtn) + var(--sgap))); }
 #btnSound[aria-pressed='false'] { color: var(--danger); }
 #btnSound.low { color: var(--accent, #FEB70C); }
 
 /* Oma sijainti */
-.me[data-icon='dot'] { width: 22px; height: 22px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
-.me[data-icon='arrow'], .me[data-icon='car'] { width: 40px; height: 40px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px rgba(2, 221, 251, 0.5)); }
+.me[data-icon='dot'] { width: 26px; height: 26px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
+.me[data-icon='arrow'], .me[data-icon='car'] { width: 52px; height: 52px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px rgba(2, 221, 251, 0.5)); }
 .me svg { display: block; }
 
 /* Alaikkuna */
@@ -148,14 +155,11 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .hazard.open .haz-pill { clip-path: inset(0 0 0 0 round 0 999px 999px 0); opacity: 1; }
 .haz-pill b { display: block; font: 600 16px/1.2 var(--font-sans); white-space: nowrap; }
 .haz-pill small { display: block; color: #ffd27a; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
+.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid #E3001B; /* liikennemerkin punainen kuten kameran merkissä */
   background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
 .limit-sign[hidden] { display: none; }
 .speed-now { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; text-align: center; }
 /* Pelkkä nopeus (ei rajoitusmerkkiä): symmetrinen ympyrä, numero keskellä (Pekka 11.12.). */
-.speedo:has(.limit-sign[hidden]) { padding: 0; width: 76px; height: 76px; justify-content: center; }
-.speedo:has(.limit-sign[hidden]) .speed-now { min-width: 0; }
-.speedo:not(:has(.limit-sign[hidden])) { padding: 8px 16px 8px 8px; }
 .speed-now b { font-variant-numeric: tabular-nums; }
 .speed-now b { font: 600 30px/1 var(--font-sans); }
 .speed-now small { color: var(--ink-muted); font-size: 12px; }
@@ -233,3 +237,156 @@ b.accent { color: var(--accent); }
 .dt-more summary::after { content: '›'; transition: transform 0.2s; }
 .dt-more[open] summary::after { transform: rotate(90deg); }
 .dt-more .text { margin-top: 10px; }
+
+/* ---------- Navigointi (Pekka 19.12.): Googlen asettelu ---------- */
+:root { --nav-h: 87px; --navbar-h: 86px; } /* Googlen mitat (Pekan kuva 19.12., pt) */
+/* Haku: koko ruutu, hakukenttä ylhäällä, ehdotukset alla. */
+.nav-search { position: fixed; inset: 0; z-index: 30; background: #0B1630; display: flex; flex-direction: column;
+  padding-top: calc(env(safe-area-inset-top) + 8px); -webkit-user-select: text; user-select: text; }
+.nav-search[hidden], .nav-top[hidden], .nav-sheet[hidden], .nav-banner[hidden], .nav-bottom[hidden] { display: none; }
+.ns-bar { display: flex; align-items: center; gap: 6px; margin: 0 10px; padding: 4px 8px 4px 4px; border-radius: 28px; background: #1A2642; }
+.ns-back { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); display: grid; place-items: center; }
+.ns-back svg { width: 24px; height: 24px; }
+.ns-bar input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px var(--font-sans); }
+.ns-list { flex: 1; overflow-y: auto; padding: 8px 0 calc(env(safe-area-inset-bottom) + 12px); }
+.ns-note { margin: 10px 20px; color: var(--ink-muted); font-size: 14px; }
+.ns-item { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 20px; border: 0; border-bottom: 1px solid rgba(255,255,255,.07);
+  background: none; color: var(--ink); text-align: left; }
+.ns-item > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.ns-item b { font: 500 17px/1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-item small { color: var(--ink-muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ns-pin { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #2A3654; color: #C9D3E6; display: grid; place-items: center; }
+.ns-pin svg { width: 20px; height: 20px; }
+
+/* Reittinäkymä: lähtö–kohde ylhäällä. */
+.nav-top { position: fixed; z-index: 20; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px); padding: 10px 16px;
+  border-radius: 20px; background: var(--glass-bg-solid); border: var(--glass-border); box-shadow: var(--glass-shadow); }
+.nt-row { display: flex; align-items: center; gap: 14px; height: 36px; }
+.nt-from { color: var(--ink); font-size: 16px; }
+.nt-to { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; background: none;
+  color: var(--ink); font: 500 16px var(--font-sans); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-dot { flex: none; width: 20px; display: grid; place-items: center; }
+.nt-dot.me::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: #4C8DFF; border: 2px solid #fff; }
+.nt-dot.pin svg { width: 20px; height: 20px; }
+.nt-sep { margin-left: 9px; height: 8px; border-left: 2px dotted rgba(255,255,255,.4); }
+
+/* Reittinäkymä: alakortti (kesto vihreänä, perillä-aika, matka, Aloita). */
+.nav-sheet { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; padding: 14px 20px calc(env(safe-area-inset-bottom) + 16px);
+  border-radius: 24px 24px 0 0; background: #121C33; box-shadow: 0 -6px 24px rgba(0,0,0,.4); }
+.nv-head { display: flex; align-items: center; gap: 12px; }
+.nv-head > b { font: 600 17px var(--font-sans); }
+.nv-seg { display: inline-flex; margin-left: auto; padding: 3px; border-radius: 18px; background: #1F2A45; }
+.nv-seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 15px; background: none; color: var(--ink-muted); font: 500 14px var(--font-sans); }
+.nv-seg button.on { background: #3A4A70; color: #fff; }
+.nv-x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #1F2A45; color: var(--ink); display: grid; place-items: center; }
+.nv-x svg { width: 18px; height: 18px; }
+.nv-body { min-height: 86px; padding-top: 10px; }
+.nv-time { display: block; color: #6FD58A; font: 600 26px/1.2 var(--font-sans); }
+.nv-eta { margin: 4px 0 0; color: var(--ink); font-size: 15px; }
+.nv-km { margin: 2px 0 0; color: var(--ink-muted); font-size: 15px; }
+.nv-test { color: var(--accent); }
+.nv-wait { margin: 18px 0; color: var(--ink-muted); font-size: 15px; }
+.nv-actions { display: flex; padding-top: 8px; }
+.nv-go { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 26px; border: 0; border-radius: 24px;
+  background: #8AB4F8; color: #0B1630; font: 600 17px var(--font-sans); }
+.nv-go svg { width: 20px; height: 20px; }
+
+/* Aikakuplat reittien varrella. */
+.rt-bubble { padding: 5px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35); background: #1A2642; color: #E6ECF7;
+  font: 600 14px/1.2 var(--font-sans); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.rt-bubble.sel { background: #2B4FE0; border-color: #2B4FE0; color: #fff; font-size: 15px; z-index: 2; }
+
+/* Ajo: ohjebanneri ylhäällä (vihertävä kuten Googlella), alarivi jäljellä olevalle ajalle. */
+.nav-banner { position: fixed; z-index: 7; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px); height: var(--nav-h);
+  display: flex; align-items: center; gap: 14px; padding: 0 18px 0 14px; border-radius: 20px; background: #1E5E4E; color: #fff; box-shadow: var(--glass-shadow); }
+.nb-ico { flex: none; width: 66px; display: flex; flex-direction: column; align-items: center; gap: 0; }
+.nb-ico #nbArrow svg { width: 36px; height: 36px; display: block; }
+.nb-ico small { font: 600 25px/1.1 var(--font-sans); white-space: nowrap; letter-spacing: -0.3px; }
+.nb-ico small i { font-style: normal; font-size: 15px; font-weight: 500; margin-left: 1px; }
+.nb-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nb-txt small { display: none; }
+.nb-txt b { font: 500 30px/1.15 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 7px; }
+.nb-txt b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nb-shield { flex: none; height: 34px; display: inline-flex; align-items: center; font: 500 22px/1 var(--font-sans); font-style: normal; padding: 0 7px; border: 2px solid; border-radius: 6px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.nav-bottom { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; height: calc(env(safe-area-inset-bottom) + var(--navbar-h));
+  padding: 0 16px env(safe-area-inset-bottom) 20px; display: flex; align-items: center; gap: 12px; background: #121C33; border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 24px rgba(0,0,0,.35); }
+.nbm-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.nbm-mid b { color: #6FD58A; font: 600 28px/1.15 var(--font-sans); }
+.nbm-mid small { color: var(--ink-muted); font-size: 17px; }
+.nbm-exit { flex: none; height: 48px; padding: 0 26px; border: 0; border-radius: 24px; background: #C5221F; color: #fff; font: 500 20px var(--font-sans); }
+
+/* Tilat: haussa ja reittinäkymässä varoituskortti ja napit piiloon; ajossa varoituskortti ja napit bannerin alle, nopeus alarivin yläpuolelle. */
+body[data-nav='search'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard, .flash),
+body[data-nav='preview'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard) { display: none !important; }
+body[data-nav='drive'] { --bar-h: var(--navbar-h); --col-top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 16px); }
+/* Navigoinnin alaosa (Pekka 19.12., 3. versio = Googlen malli mitattuna): alapalkin yläpuolella vasemmalla kupla,
+   jossa vasemmalla rajoitusmerkki (45 pt, ohut punainen kehä) ja oikealla oma nopeus (26 px, km/h alla).
+   Kamera tai muu kohde edessä = oma kupla tämän yläpuolella; keltainen varoituksesta siihen asti, kun kohde on ohitettu. */
+body .speedo { z-index: 6; left: 8px; height: 52px; width: auto !important; box-sizing: border-box;
+  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px);
+  padding: 3px 16px 3px 4px !important; gap: 8px; border-radius: 26px; justify-content: flex-start; }
+body .speedo:has(.limit-sign[hidden]) { padding: 3px 16px !important; }
+body .speedo .limit-sign { order: 0; width: 45px; height: 45px; border-width: 2.5px; border-color: #E3001B;
+  font: 400 21px/1 var(--font-sans); letter-spacing: -0.4px; }
+body .speedo .limit-sign.n3 { font-size: 18px; letter-spacing: -0.8px; }
+body .speedo .speed-now { order: 1; min-width: 34px; }
+body .speedo .speed-now b { font: 500 26px/1 var(--font-sans); letter-spacing: -0.3px; color: var(--ink); }
+body .speedo .speed-now small { font-size: 12px; margin-top: 1px; }
+body .speedo.over { background: var(--glass-bg-solid); }
+/* Ylinopeus oranssina (Pekka 19.12.): Suni-design systemin oranssi trails #FF9F43. */
+body .speedo.over .speed-now b { color: #FF9F43; }
+body .next { top: auto; right: auto; left: 8px; width: auto; height: 52px; z-index: 6;
+  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 52px + 10px); gap: 10px; padding: 0 18px 0 10px; border-radius: 26px;
+  transition: background .3s, opacity .25s, transform .25s; }
+body .next.empty { opacity: 0; transform: translateY(8px); pointer-events: none; }
+body .next-txt { display: none; }
+body .next-dist { font: 600 22px/1 var(--font-sans); }
+body .next .limit-big { width: 38px; height: 38px; }
+body .next .kicon { width: 36px; height: 36px; }
+body .next.gps .next-txt { display: flex; }
+body .credit { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 2 * (52px + 10px)); }
+#btnMark .mark-ico { position: relative; display: block; width: 28px; height: 28px; margin: 4px 4px 0 0; }
+#btnMark .mark-ico .cam-sign { width: 28px; height: 28px; display: block; }
+#btnMark .mark-plus { position: absolute; right: -9px; top: -9px; width: 14px; height: 14px; }
+body .hazard { bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 2 * (52px + 10px) - 5px); } /* Pekka 19.12.: sama noin 10 px väli kuin kuplien välillä */
+#nextIcon { display: flex; align-items: center; justify-content: center; flex: none; } /* kuvake pystysuunnassa keskelle (Pekka 19.12.) */
+#nextIcon .kicon .cam-sign { display: block; }
+body .next .kicon.cam { width: 36px; height: 36px; }
+body .speedo .speed-now { transform: translateY(2px); } /* luku hieman alemmas (Pekka 19.12.) */
+body .speedo .speed-now small { line-height: 1; margin-top: 0; }
+
+/* Alapalkki, kun ei navigoida (Pekka 19.12.): "Minne mennään?" -haku ja tie, jolla ajetaan (kilpi + nimi).
+   Tie näkyy hakukentän yläpuolella vain, kun se tiedetään; palkki kasvaa silloin. */
+body.has-road:not([data-nav='drive']) { --homebar-h: 110px; --bar-h: 110px; }
+.home-bar { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; height: calc(env(safe-area-inset-bottom) + var(--homebar-h));
+  padding: 14px 16px env(safe-area-inset-bottom); display: flex; flex-direction: column; justify-content: flex-start; gap: 10px;
+  background: #121C33; border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.35); transition: height .25s; }
+.hb-road { display: none; align-items: center; gap: 8px; height: 24px; padding-left: 4px; color: var(--ink); font: 500 17px/1 var(--font-sans); min-width: 0; }
+.hb-road > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb-road .nb-shield { height: 24px; font-size: 15px; padding: 0 5px; border-width: 1.5px; border-radius: 4px; }
+body.has-road .hb-road { display: flex; }
+.hb-search { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: #1F2A45;
+  color: var(--ink-muted); font: 400 17px var(--font-sans); text-align: left; }
+.hb-search svg { flex: none; width: 22px; height: 22px; color: var(--ink); }
+body[data-nav='search'] .home-bar, body[data-nav='preview'] .home-bar, body[data-nav='drive'] .home-bar { display: none; }
+
+/* Pekka 19.12. (3.): valikko alas samaan pinoon ylimmäksi; ylänurkka jää tyhjäksi. */
+.menu-btn.side-s3 { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 3 * (var(--sbtn) + var(--sgap))); }
+.flash { right: 10px; }
+/* Lähdemerkintä katoaa kokonaan 5 s jälkeen (ei i-nappia), Pekka 19.12. */
+.credit { transition: opacity .4s; }
+.credit.collapsed { opacity: 0; pointer-events: none; }
+#btnMark .mark-ico .cam-gen { width: 28px; height: 28px; display: block; }
+
+/* Kohteen lyhyt nimi kuplassa (ei kameroille), Pekka 19.12. */
+.next-tag { font: 600 20px/1 var(--font-sans); white-space: nowrap; color: var(--ink); overflow: hidden;
+  max-width: 0; opacity: 0; margin-right: -10px; transform: translateX(-14px);
+  transition: max-width .45s cubic-bezier(.2,.8,.2,1), opacity .3s, transform .45s cubic-bezier(.2,.8,.2,1), margin-right .45s; }
+.next.open .next-tag { max-width: 240px; opacity: 1; margin-right: 0; transform: none; transition-delay: .15s; }
+.next-tag:empty { display: none; }
+.next.alert .next-tag { color: var(--on-accent); }
+body .next { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* Pekka 19.12.: onnettomuus- ym. kuvake isommaksi kuplassa (kiekko lähes kuplan korkuinen); kamera ennallaan. */
+body .next:not(.is-cam) { padding-left: 5px; }
+body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px; height: 44px; }

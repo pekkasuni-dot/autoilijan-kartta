@@ -72,6 +72,8 @@ jobs:
           VITE_BUILD: ${{ github.sha }}
           VITE_PMTILES_URL: ${{ vars.PMTILES_URL }}
           VITE_PLACES_URL: ${{ vars.PLACES_URL }}
+          VITE_DIGITRANSIT_KEY: ${{ secrets.DIGITRANSIT_KEY }}
+          VITE_ORS_KEY: ${{ secrets.ORS_KEY }}
 
       - name: Capacitor sync (pod install)
         run: npx cap sync ios

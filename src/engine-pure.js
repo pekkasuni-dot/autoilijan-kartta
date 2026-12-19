@@ -103,7 +103,7 @@ export function createEngine(cameras, { warned: initial = [], fixedDistance = ()
           continue;
         }
         // Pekka 17.12.: kameravaroitus toiselta tieltä. Eri tienumero -> ei edessä; kaukaa sivuttaisetäisyys rajattu.
-        const otherRoad = loc.road != null && c.road != null && c.road !== loc.road;
+        const otherRoad = loc.road != null && ((c.road != null && c.road !== loc.road) || (c.road == null && !c.user && !c.test));
         const sameDir = !otherRoad && (c.dir == null || hd == null || angleDiff(c.dir, hd) <= DIR_MAX);
         const ang = hd == null ? 180 : angleDiff(bearing(loc.latitude, loc.longitude, c.lat, c.lon), hd);
         const ahead = hd != null && sameDir && (d < 40 || (ang <= AHEAD_DEG && d * Math.sin((ang * Math.PI) / 180) <= Math.max(80, 0.15 * d)));

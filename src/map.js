@@ -6,9 +6,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { roadLayers, drawShield } from './roads.js';
+import { roadLayers, drawShield, pickShields, shieldNumber, shieldMinZoom, SHIELD_SOURCE } from './roads.js';
 import { KIND_STYLE } from './icons.js';
-import { drawPin, drawCameraPin, drawCircleMark } from './pins.js';
+import { TILT_BOTTOM, drawPin, drawCameraPin, drawCircleMark } from './pins.js';
 import { bigZoom, sidePairs, dedupeNear } from './declutter-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
@@ -232,6 +232,7 @@ function style(url) {
   const s = { version: 8, glyphs: `${base}fonts/{fontstack}/{range}.pbf`, sprite: `${base}sprites/dark`, sources: {}, layers: [] };
   if (url) {
     s.sources.protomaps = { type: 'vector', url: `pmtiles://${url}`, attribution: '© OpenStreetMap contributors, Protomaps' };
+    s.sources[SHIELD_SOURCE] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     s.layers = roadLayers(layers('protomaps', FLAVOR, { lang: 'fi' }));
   } else {
     s.layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
@@ -241,10 +242,34 @@ function style(url) {
 
 // Oman sijainnin merkit (Valikko > Kartta > Oma sijainti). Ilman kulkusuuntaa näytetään aina piste.
 const ME_SVG = {
-  arrow: '<svg viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 33.5 35 20 27.5 6.5 35Z" fill="#02DDFB" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
-  car: '<svg viewBox="0 0 40 40" width="40" height="40"><rect x="10" y="4" width="20" height="32" rx="7" fill="#02DDFB" stroke="#fff" stroke-width="2.4"/><path d="M13.5 13.5q6.5-3 13 0l-1.5 5h-10z" fill="#011230"/><path d="M14.5 28.5h11l1.2 3.5q-6.7 2-13.4 0z" fill="#011230"/></svg>',
+  arrow: '<svg viewBox="0 0 40 40" width="52" height="52"><path d="M20 3 33.5 35 20 27.5 6.5 35Z" fill="#02DDFB" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>',
+  car: '<svg viewBox="0 0 40 40" width="52" height="52"><rect x="10" y="4" width="20" height="32" rx="7" fill="#02DDFB" stroke="#fff" stroke-width="2.4"/><path d="M13.5 13.5q6.5-3 13 0l-1.5 5h-10z" fill="#011230"/><path d="M14.5 28.5h11l1.2 3.5q-6.7 2-13.4 0z" fill="#011230"/></svg>',
   dot: '',
 };
+
+// Kameran pisara kallellaan sille puolelle tietä, jolla kamera on (Pekka 19.12., Googlen kameramerkin malli).
+// Suomessa kamera on tien oikealla puolella valvontasuuntaansa nähden. Ruudulla oikea puoli = suunta lähellä kartan
+// suuntaa (alle 90°). Suunta tuntematon -> pysty. Kuva cam-80~r / cam-80~l (pins.js tilt).
+const CAM_TILT = 32;
+const TILT_DY = (TILT_BOTTOM * 40) / 56; // kallistetun kuvan lisätila alareunassa kuvan pikseleinä (px 40)
+const camBase = [
+  'case',
+  ['has', 'ctype'],
+  ['concat', 'cam-', ['get', 'ctype'], '-', ['to-string', ['coalesce', ['get', 'limit'], 0]]],
+  ['has', 'limit'],
+  ['concat', 'cam-', ['to-string', ['get', 'limit']]],
+  'cam-0',
+];
+const tiltSide = (b) => ['case', ['<=', ['abs', ['-', ['%', ['+', ['%', ['-', ['get', 'dir'], b], 360], 540], 360], 180]], 90], '~r', '~l'];
+function iconImageExpr(bearing) {
+  const cam = bearing == null ? camBase : ['case', ['has', 'dir'], ['concat', camBase, tiltSide(bearing)], camBase];
+  return ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['any', ['has', 'ctype'], ['has', 'limit'], ['has', 'dir']]], cam, ['==', ['get', 'kind'], 'camera'], camBase, ['concat', 'k-', ['get', 'kind']]];
+}
+function iconOffsetExpr(bearing) {
+  const side = ['match', ['coalesce', ['get', 'side'], 0], -1, ['literal', [-21, 0]], 1, ['literal', [21, 0]], ['literal', [0, 0]]];
+  if (bearing == null) return side;
+  return ['case', ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'dir']], ['literal', [0, TILT_DY]], side];
+}
 
 const PITCH_3D = 55; // kallistus ajosuunta ylös -tilassa (asteina)
 const CLUSTER_UNTIL = 9; // tätä kauempaa (pienempi zoom) kohteet ryhmitellään lukumääräpalloiksi
@@ -278,11 +303,90 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   map.setMissingStyleImageResolver((id) => {
     if (map.hasImage(id)) return;
     const f = /^fish:(\d+)$/.exec(id);
-    const c = /^cam-(?:(signal|user)-)?(\d+)$/.exec(id);
-    const img = f ? drawShield(Number(f[1])) : c ? drawCameraPin(Number(c[2]), c[1] || 'speed') : null;
+    const c = /^cam-(?:(signal|user)-)?(\d+)(?:~([lr]))?$/.exec(id);
+    const tilt = c?.[3] === 'r' ? CAM_TILT : c?.[3] === 'l' ? -CAM_TILT : 0;
+    const img = f ? drawShield(Number(f[1])) : c ? drawCameraPin(Number(c[2]), c[1] || 'speed', 40, tilt) : null;
     if (img) map.addImage(id, img.data, { pixelRatio: img.ratio });
   });
   if (import.meta.env.DEV) window.__map = map; // kehityspalvelimen kuvakaappauksia varten
+
+  // Tienumerokilvet (Pekka 19.12.): valitaan ruudulla näkyvistä teistä enintään sekunnin välein, samaa numeroa
+  // vain noin 40 % ruudun korkeuden välein. Ehdokkaat 110 px välein teiden varrelta.
+  let shieldAt = 0;
+  let shieldTimer = 0;
+  let shownShields = [];
+  let shieldKey = '';
+  const updateShields = () => {
+    shieldTimer = 0;
+    shieldAt = Date.now();
+    if (!map.getSource(SHIELD_SOURCE) || !map.getSource('protomaps')) return;
+    const z = map.getZoom();
+    if (z < 9) {
+      shownShields = [];
+      shieldKey = '';
+      return map.getSource(SHIELD_SOURCE).setData({ type: 'FeatureCollection', features: [] });
+    }
+    const { width: W, height: H } = map.getCanvas().getBoundingClientRect();
+    const cands = [];
+    let feats = [];
+    try {
+      feats = map.querySourceFeatures('protomaps', { sourceLayer: 'roads' });
+    } catch {
+      return;
+    }
+    for (const f of feats) {
+      const n = shieldNumber(f.properties);
+      if (!n || z < shieldMinZoom(n)) continue;
+      const g = f.geometry;
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      for (const line of lines) {
+        let acc = 55; // ensimmäinen ehdokas puolen välin päähän
+        let prev = null;
+        for (const c of line) {
+          const p = map.project(c);
+          if (prev) {
+            const seg = Math.hypot(p.x - prev.x, p.y - prev.y);
+            let t = 110 - acc;
+            while (t <= seg) {
+              const k = t / seg;
+              const x = prev.x + (p.x - prev.x) * k, y = prev.y + (p.y - prev.y) * k;
+              if (x > 20 && x < W - 20 && y > 40 && y < H - 20) cands.push({ n, x, y });
+              t += 110;
+            }
+            acc = (acc + seg) % 110;
+          }
+          prev = p;
+        }
+      }
+    }
+    // Edelliset kilvet pysyvät maantieteellisesti paikallaan, kun ne ovat yhä ruudulla ja tie näkyy yhä.
+    const nums = new Set(cands.map((c) => c.n));
+    for (const k of shownShields) {
+      if (!nums.has(k.n) || z < shieldMinZoom(k.n)) continue;
+      const p = map.project(k.ll);
+      if (p.x > 20 && p.x < W - 20 && p.y > 40 && p.y < H - 20) cands.push({ n: k.n, x: p.x, y: p.y, ll: k.ll, keep: true });
+    }
+    const minSame = Math.max(260, 0.4 * H);
+    const picked = pickShields(cands, { origin: [W / 2, H * 0.75], minSame });
+    shownShields = picked.map((c) => {
+      const ll = c.ll || map.unproject([c.x, c.y]);
+      return { n: c.n, ll: [ll.lng ?? ll[0], ll.lat ?? ll[1]] };
+    });
+    const key = shownShields.map((k) => `${k.n}@${k.ll[0].toFixed(6)},${k.ll[1].toFixed(6)}`).join('|');
+    if (key === shieldKey) return;
+    shieldKey = key;
+    map.getSource(SHIELD_SOURCE).setData({
+      type: 'FeatureCollection',
+      features: shownShields.map((k, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: k.ll }, properties: { n: k.n, rank: i } })),
+    });
+  };
+  const queueShields = () => {
+    if (shieldTimer) return;
+    shieldTimer = setTimeout(updateShields, Math.max(0, 1000 - (Date.now() - shieldAt)));
+  };
+  map.on('moveend', queueShields);
+  map.on('move', queueShields);
+  map.on('sourcedata', (e) => e.sourceId === 'protomaps' && e.isSourceLoaded && queueShields());
 
   ready.then(() => {
     for (const kind of Object.keys(KIND_STYLE)) {
@@ -352,21 +456,14 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       layout: {
         // Kamera, jonka rajoitus tiedetään: liikennemerkki + kamerasymboli (kuvat piirretään tarvittaessa).
         // Kamerat pisaroina: nopeuskamera cam-80, liikennevalokamera cam-signal-0, ilmoitettu cam-user-60 / cam-user-0.
-        'icon-image': [
-          'case',
-          ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'ctype']],
-          ['concat', 'cam-', ['get', 'ctype'], '-', ['to-string', ['coalesce', ['get', 'limit'], 0]]],
-          ['all', ['==', ['get', 'kind'], 'camera'], ['has', 'limit']],
-          ['concat', 'cam-', ['to-string', ['get', 'limit']]],
-          ['concat', 'k-', ['get', 'kind']],
-        ],
+        'icon-image': iconImageExpr(null),
         'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.55, 12, 0.85, 15, 1],
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         // Pisaran kärki kameran kohtaan.
         'icon-anchor': 'bottom', // merkin kärki kohteen paikkaan
         // Huoltoalue ja huoltoasema samassa paikassa: vierekkäin (declutter-pure sidePairs).
-        'icon-offset': ['match', ['coalesce', ['get', 'side'], 0], -1, ['literal', [-21, 0]], 1, ['literal', [21, 0]], ['literal', [0, 0]]],
+        'icon-offset': iconOffsetExpr(null),
         'icon-rotation-alignment': 'viewport',
         'symbol-sort-key': ['get', 'prio'],
       },
@@ -375,6 +472,17 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     // Ryhmittely kaukaa katsottuna (Pekka 11.12., Radarbotin tapaan): kamerat ja muut kohteet omina ryhminään,
     // pallossa likimääräinen lukumäärä (10+, 50+). Ajozoomilla (CLUSTER_UNTIL ja lähempänä) kaikki erikseen.
     const IMG = map.getLayoutProperty('item-icons', 'icon-image');
+    // Kallistus päivitetään kartan kääntyessä (10° välein).
+    let tiltB = null;
+    const updateTilt = () => {
+      const b = map.getBearing();
+      if (tiltB != null && Math.abs(((b - tiltB + 540) % 360) - 180) < 10) return;
+      tiltB = b;
+      map.setLayoutProperty('item-icons', 'icon-image', iconImageExpr(Math.round(b)));
+      map.setLayoutProperty('item-icons', 'icon-offset', iconOffsetExpr(Math.round(b)));
+    };
+    map.on('rotate', updateTilt);
+    updateTilt();
     for (const [id, color] of [['cl-cam', '#FEB70C'], ['cl-oth', '#FF8C2B']]) {
       map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterRadius: 64, clusterMaxZoom: CLUSTER_UNTIL - 1 });
       map.addLayer({
@@ -529,6 +637,7 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   let follow = true;
   let lastH = null;
   let fix = null; // viimeisin sijainti {lat, lon, heading, speed, t}
+  let bottomInset = 0;
   let shown = null; // näytetty (pehmennetty) {lat, lon, h, zoom}
   let rafId = 0;
   let lastFrame = 0;
@@ -573,7 +682,8 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         bearing: northUp ? 0 : shown.h,
         pitch: shown.pitch,
         zoom: shown.zoom,
-        padding: { top: Math.round(h * (northUp ? 0.2 : 0.5)), bottom: 0, left: 0, right: 0 },
+        // bottomInset: navigoinnin alapalkki ei saa peittää omaa sijaintia (Pekka 19.12.).
+        padding: { top: Math.round((h - bottomInset) * (northUp ? 0.2 : 0.5)), bottom: bottomInset, left: 0, right: 0 },
       });
     }
     // Silmukka pysähtyy, kun uutta sijaintia ei ole tullut 5 sekuntiin (auto seisoo tai signaali puuttuu).
@@ -699,6 +809,18 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       follow = true;
       onFollow?.(true);
       if (fix && !rafId) rafId = requestAnimationFrame(anim);
+    },
+    /** Alareunan peitetty korkeus (px), jonka yläpuolelle oma sijainti sijoitetaan. */
+    setBottomInset(px) {
+      bottomInset = Math.max(0, Math.round(px || 0));
+      if (follow && fix && !rafId) rafId = requestAnimationFrame(anim);
+    },
+    /** Seuranta pois ohjelmallisesti (reittinäkymä näyttää koko reitin). */
+    unfollow() {
+      follow = false;
+      onFollow?.(false);
+      // Seurannan yläreunan täyte pois, muuten koko reitin sovitus (fitBounds) loitontaa liikaa.
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     },
     isFollowing: () => follow,
     setMeIcon(k) {

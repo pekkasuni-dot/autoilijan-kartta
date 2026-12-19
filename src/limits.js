@@ -5,10 +5,13 @@ import { getJson } from './http.js';
 import { parseWays, matchLimit, matchRoad, cellOf, cellBox, nearestRoadRail } from './limits-pure.js';
 import { log } from './log.js';
 
-const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Overpass estää 4/2026 alkaen pyynnöt, jotka eivät tunnista itseään (406/403). iOS:n oletus-User-Agent on "App/…
+// CFNetwork", joten annetaan oma tunniste ja Referer (Pekka 19.12.: rajoitus ei näkynyt vt 4:llä).
+const OVERPASS_HEADERS = { 'User-Agent': 'Autokartta/1.4 (iOS; +https://github.com/pekkasuni-dot/autoilijan-kartta)', Referer: 'https://github.com/pekkasuni-dot/autoilijan-kartta' };
 const HW = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|road';
 const MAJOR = 'motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link';
-const RETRY_MS = 60000;
+const RETRY_MS = 20000;
 const HOLD_MS = 8000; // rajoitus pysyy näkyvissä risteyksissä ym., kun tietä ei hetkeen löydy
 
 const ways = new Map();
@@ -31,7 +34,7 @@ async function load(lat, lon, now) {
   const t0 = Date.now();
   try {
     const url = `${SERVERS[server]}?data=${encodeURIComponent(query(box))}`;
-    const list = parseWays(await getJson(url, { timeout: 30000 }));
+    const list = parseWays(await getJson(url, { timeout: 30000, headers: OVERPASS_HEADERS }));
     for (const w of list) ways.set(w.id, w);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) loaded.add(`${i + a}:${j + b}`);
     log('limits', { ways: list.length, total: ways.size, ms: Date.now() - t0 });
@@ -39,7 +42,7 @@ async function load(lat, lon, now) {
   } catch (e) {
     failUntil = now + RETRY_MS;
     server = (server + 1) % SERVERS.length;
-    log('err', { where: 'limits', msg: String(e) });
+    log('err', { where: 'limits', server: SERVERS[server], msg: String(e) });
   } finally {
     busy = false;
   }
@@ -71,10 +74,15 @@ let lastRoad = null;
 export function roadAt({ lat, lon, heading, now = Date.now() }) {
   const m = matchRoad([...ways.values()], lat, lon, heading);
   if (m) {
-    lastRoad = { ref: m.ref, at: now };
+    lastRoad = { ref: m.ref, name: m.name ?? null, at: now };
     return m.ref;
   }
   return lastRoad && now - lastRoad.at < 30000 ? lastRoad.ref : null;
+}
+
+/** Nykyinen tie alapalkkia varten: { ref, name } tai null (Pekka 19.12.). */
+export function roadInfo(now = Date.now()) {
+  return lastRoad && now - lastRoad.at < 30000 && (lastRoad.ref || lastRoad.name) ? { ref: lastRoad.ref, name: lastRoad.name } : null;
 }
 
 export const limitsStatus = () => ({ ways: ways.size, cells: loaded.size, failing: Date.now() < failUntil });

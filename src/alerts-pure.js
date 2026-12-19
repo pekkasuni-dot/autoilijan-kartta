@@ -18,10 +18,17 @@ export const DIR_DEG = 90;
 export const NEAR_M = 60;
 // Sivuttaisetäisyys kulkusuunnan linjasta: kaukana oleva kohde 30°:n sektorilla voi olla satojen metrien päässä
 // sivussa toisella tiellä. Sallitaan max(80 m, 15 % etäisyydestä), jolloin myös kaarteen takana oleva löytyy lähempänä.
-export function inCorridor(d, angle) {
+export function inCorridor(d, angle, frac = 0.15) {
   if (angle > AHEAD_DEG) return false;
-  return d * Math.sin((angle * Math.PI) / 180) <= Math.max(80, 0.15 * d);
+  return d * Math.sin((angle * Math.PI) / 180) <= Math.max(80, frac * d);
 }
+// Pekka 19.12.: kohde samalla tiellä (tienumerot samat) pysyy edessä, vaikka tie kaartaa eikä kulkusuunta osoita
+// kohteeseen, kunnes se on ohitettu (etäisyys alkaa kasvaa) tai tie vaihtuu. HOLD_BACK_M = sallittu kasvu ennen
+// kuin kohde katsotaan ohitetuksi (GPS-heilunta, mutkat).
+export const HOLD_BACK_M = 400;
+// Kohde, jonka tienumeroa ei tiedetä, kun itse ajetaan numeroidulla tiellä: kapeampi käytävä, ettei sivutien
+// kohde tule varoitukseksi.
+export const SIDE_FRAC = 0.06;
 export const REARM_EXTRA_M = 5000;
 export const LIST_M = 30000; // Edessä-lista
 
@@ -91,13 +98,17 @@ export function aheadOf(item, lat, lon, heading, road = null) {
   let raw = Infinity;
   // Pekka 17.12.: tietyö tuli toiselta tieltä (ajettiin vt 4, ilmoitus tieltä 847). Kun molempien tienumerot tiedetään
   // ja ne eroavat, kohde ei ole edessä.
-  const otherRoad = road != null && item.road != null && item.road !== road;
+  // Pekka 19.12.: numeroidulla tiellä (vt 4) varoitti katukamerasta, jolla ei ole tienumeroa. Numeroidulla tiellä
+  // kamera ilman numeroa ei ole edessä (omat merkinnät poikkeus).
+  const noRoadCam = road != null && item.kind === 'camera' && !item.user && item.road == null;
+  const otherRoad = noRoadCam || (road != null && item.road != null && item.road !== road);
   const dirOk = !otherRoad && (item.bearing == null || heading == null || angleDiff(item.bearing, heading) <= DIR_DEG);
+  const frac = road != null && item.road == null && !item.user ? SIDE_FRAC : 0.15;
   for (const [plat, plon] of item.pts) {
     const d = distance(lat, lon, plat, plon);
     if (d < raw) raw = d;
     if (heading == null || !dirOk) continue;
-    if (d < NEAR_M || inCorridor(d, angleDiff(bearing(lat, lon, plat, plon), heading))) {
+    if (d < NEAR_M || inCorridor(d, angleDiff(bearing(lat, lon, plat, plon), heading), frac)) {
       if (!best || d < best.d) best = { d };
     }
   }
@@ -136,6 +147,7 @@ export function pushTrack(track, lat, lon) {
 export function createAlerts({ state = {} } = {}) {
   let items = [];
   const st = { ...state };
+  const held = {}; // key -> lähin etäisyys, kun kohde on samalla tiellä edessä (Pekka 19.12.)
   return {
     setItems(list) {
       items = list;
@@ -151,7 +163,14 @@ export function createAlerts({ state = {} } = {}) {
         // Kaukaiset kohteet tasaisemmalla jäljen suunnalla, lähellä hetkellisellä.
         const quick = Math.abs(it.pts[0][0] - lat) < 0.03 && Math.abs(it.pts[0][1] - lon) < 0.06;
         const hd = quick ? heading ?? farHeading : farHeading ?? heading;
-        const { ahead: a, raw } = aheadOf(it, lat, lon, hd, road);
+        let { ahead: a, raw } = aheadOf(it, lat, lon, hd, road);
+        const sameRoad = road != null && it.road != null && it.road === road;
+        if (a && sameRoad) held[it.key] = Math.min(held[it.key] ?? Infinity, a.d);
+        else if (!sameRoad || raw > held[it.key] * 1.1 + HOLD_BACK_M) delete held[it.key];
+        else if (held[it.key] != null) {
+          held[it.key] = Math.min(held[it.key], raw);
+          a = { d: raw };
+        }
         if (raw > k.advance + REARM_EXTRA_M) delete st[it.key];
         if (!isValid(it, now)) continue;
         if (a && a.d <= LIST_M && shown(it.kind)) ahead.push({ item: it, d: a.d });

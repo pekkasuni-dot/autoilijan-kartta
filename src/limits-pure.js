@@ -137,6 +137,7 @@ export function parseWays(json) {
       oneway: e.tags?.oneway === 'yes' || e.tags?.junction === 'roundabout' || /^motorway/.test(e.tags?.highway || ''),
       tags,
       ref: refNum(e.tags?.ref),
+      name: e.tags?.name ?? null,
       pts: e.geometry.map((g) => [g.lat, g.lon]),
     });
   }
@@ -195,7 +196,7 @@ export function matchRoad(ways, lat, lon, heading, maxD = 25) {
       const s = segInfo(lat, lon, a, b);
       if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
       if (angleDiff(s.brg, heading) > MATCH_DEG && angleDiff((s.brg + 180) % 360, heading) > MATCH_DEG) continue;
-      best = { ref: w.ref ?? null, way: w.id, d: s.d };
+      best = { ref: w.ref ?? null, name: w.name ?? null, way: w.id, d: s.d };
     }
   }
   return best;

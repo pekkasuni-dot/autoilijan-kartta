@@ -19,10 +19,12 @@ import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
 import { weatherAt, areaAt } from './weather-pure.js';
 import { A13_PATH, A13_CX, A13_CY } from './a13.js';
-import { limitAt, limitsStatus, roadRailAt, roadAt } from './limits.js';
+import { limitAt, limitsStatus, roadRailAt, roadAt, roadInfo } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
+import { createNav, shieldHtml } from './nav-ui.js';
+import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
@@ -141,6 +143,8 @@ let engine = createEngine([], { fixedDistance });
 let alerts = createAlerts();
 const track = [];
 let mapView = null;
+let nav = null;
+const stable = createStabilizer();
 let alertTimer = null;
 const nextTracker = createNext();
 
@@ -155,6 +159,8 @@ function setAllItems() {
   mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
 }
 
+// Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
+const navOk = (p) => !nav || nav.state() !== 'drive' || nav.onRoute(p[0], p[1], 50);
 // Kameran rajoitus nyt: talvella talvirajoitus, jos OSM:ssä on sellainen (maxspeed:conditional "80 @ winter").
 const camLimit = (c) => (c.winter != null && isWinter(new Date()) ? c.winter : c.limit ?? null);
 
@@ -172,6 +178,7 @@ function setCameras(all) {
     bearing: c.dir ?? null,
     limit: camLimit(c),
     camType: c.user ? 'user' : c.type === 'signal' ? 'signal' : 'speed',
+    road: c.road ?? null,
     summer: c.limit ?? null,
     winter: c.winter ?? null,
     title: c.user ? 'Ilmoitettu kamera (oma merkintä)' : c.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera',
@@ -294,9 +301,15 @@ function onLocation(loc, err) {
   const road = roadAt({ lat, lon, heading: r.heading, now });
   if (road !== S.road) log('road', { road });
   S.road = road;
+  renderRoad(now);
+  nav?.onLocation({ lat, lon });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
+    if (!w.cam.test && !navOk([w.cam.lat, w.cam.lon])) {
+      log('warn-skip', { cam: w.cam.id, d: Math.round(w.d), why: 'ei-reitilla' });
+      continue;
+    }
     const text = phrase(w.cam, w.d);
     const say = S.mode === 'js' && (prefs.camera || w.cam.test);
     // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
@@ -327,9 +340,9 @@ function onLocation(loc, err) {
         .filter((c) => Math.abs(c.pts[0][0] - lat) < 0.3 && Math.abs(c.pts[0][1] - lon) < 0.6)
         .map((c) => {
           const near = Math.abs(c.pts[0][0] - lat) < 0.03 && Math.abs(c.pts[0][1] - lon) < 0.06;
-          return { item: c, d: aheadOf(c, lat, lon, near ? hd : farHeading ?? hd).ahead?.d };
+          return { item: c, d: aheadOf(c, lat, lon, near ? hd : farHeading ?? hd, S.road ?? null).ahead?.d };
         })
-        .filter((x) => x.d != null && x.d <= LIST_M)
+        .filter((x) => x.d != null && x.d <= LIST_M && navOk(x.item.pts[0]))
     : [];
   S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
   const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
@@ -356,7 +369,8 @@ function onLocation(loc, err) {
   else S.stillSince = null;
   checkAutoStop(now);
 
-  mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
+  const shownMe = stable.update({ lat, lon, acc: loc.accuracy, speed: r.speed, heading: r.heading, now, snap: nav?.snap(lat, lon) ?? null });
+  mapView?.setMe({ ...shownMe, speed: (r.speed ?? 0) < 2 ? 0 : r.speed });
   renderSpeedo(kmh);
   updateHazard(lat, lon);
   mapView?.setHeading(hd);
@@ -449,6 +463,7 @@ function renderSpeedo(kmh) {
   $('speedNow').textContent = String(kmh ?? Math.round((S.lastLoc.speedEst ?? 0) * 3.6));
   $('limitSign').hidden = S.roadLimit == null;
   $('limitSign').textContent = S.roadLimit ?? '';
+  $('limitSign').classList.toggle('n3', (S.roadLimit ?? 0) > 99);
   $('speedo').classList.toggle('over', S.over);
 }
 
@@ -530,7 +545,9 @@ export function flash(msg, ms = 7000, icon = 'info') {
   const el = $('flash');
   el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FLASH_ICO[icon] || FLASH_ICO.info}</svg><span></span>`;
   el.querySelector('span').textContent = msg;
-  el.style.top = `${Math.round($('next').getBoundingClientRect().bottom + 8)}px`;
+  // Yläkorttia ei enää ole: ilmoitus ylälaitaan, navigoidessa ohjebannerin alle.
+  const top = document.body.dataset.nav === 'drive' ? $('navBanner').getBoundingClientRect().bottom + 8 : null;
+  el.style.top = top == null ? '' : `${Math.round(top)}px`;
   el.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
   clearTimeout(flash.t);
@@ -543,17 +560,49 @@ function hideFlash() {
   flash.t = setTimeout(() => (el.hidden = true), 350);
 }
 
+// Alapalkin nykyinen tie (Pekka 19.12.): tienumeron kilpi ja nimi, kun ne tiedetään (OSM, limits.js).
+let roadKey = '';
+function renderRoad(now = Date.now()) {
+  const r = roadInfo(now);
+  const key = r ? `${r.ref ?? ''}|${r.name ?? ''}` : '';
+  if (key === roadKey) return;
+  roadKey = key;
+  const el = $('hbRoad');
+  el.innerHTML = r ? (r.ref ? shieldHtml(String(r.ref)) : '') + (r.name ? `<span>${esc(r.name)}</span>` : r.ref ? `<span>Tie ${r.ref}</span>` : '') : '';
+  document.body.classList.toggle('has-road', !!r);
+}
+
+// Kuplan nimiteksti auki TAG_MS ajan.
+const TAG_MS = 7000;
+let tagShownFor = null;
+let tagOpenUntil = 0;
+let tagTimer = 0;
+function openTag() {
+  tagOpenUntil = Date.now() + TAG_MS;
+  clearTimeout(tagTimer);
+  tagTimer = setTimeout(renderNext, TAG_MS + 50);
+  $('next').classList.add('open');
+}
+
 function renderNext() {
   const card = $('next');
   const top = S.top; // pysyy samana, kunnes ohitettu (next-pure.js)
   // Kortti pienenee takaisin 10 s kuluttua tai kun kohde on ohitettu.
   const still = S.next && S.lastAhead.some((x) => x.item.key === S.next.item.key);
-  const alerting = S.next && S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000);
+  // Kohde näkyy kuplana vasemmalla alhaalla myös ilman navigointia (Pekka 19.12.). Kupla pysyy keltaisena
+  // varoituksesta siihen asti, kun kohde on ohitettu.
+  const navDrive = true;
+  const alerting = S.next && ((navDrive && still && S.next.alertUntil > Date.now() - 30 * 60000) || (S.next.alertUntil > Date.now() && (still || Date.now() < S.next.alertUntil - 7000)));
   card.classList.toggle('alert', !!alerting);
   const it = alerting ? S.next.item : top?.item;
   // Varoituksen aikana etäisyys päivittyy, jos kohde on yhä edessä.
   const d = alerting ? S.lastAhead.find((x) => x.item.key === S.next.item.key)?.d ?? null : top?.d;
   card.classList.toggle('gps', isDriving() && S.gpsLost && prefs.gpsWarn);
+  // Navigoidessa kortti on nopeusmittarin vieressä ja näkyy vain, kun edessä on jotain (Pekka 19.12.).
+  if (!it) delete card.dataset.key;
+  $('nextTag').textContent = '';
+  card.classList.toggle('empty', !(isDriving() && S.gpsLost && prefs.gpsWarn) && (!isDriving() || S.train || !it));
+
   if (isDriving() && S.gpsLost && prefs.gpsWarn) {
     $('nextIcon').innerHTML = '';
     $('nextTitle').textContent = 'GPS-signaali puuttuu';
@@ -583,14 +632,28 @@ function renderNext() {
     return;
   }
   // Kamera, jonka rajoitus tiedetään: iso rajoitusmerkki kuvakkeena (Pekka 17.12.), muuten suomalainen kameramerkki.
-  $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
-  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  // Navigoinnin alapalkissa kamera = suomalainen keltainen kameramerkki, ettei sekoitu rajoitusmerkkiin (Pekka 19.12.).
+  if (navDrive && it.kind === 'camera') $('nextIcon').innerHTML = iconHtml('camera', { camType: it.camType });
+  else $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
+  // Navigoinnin alapalkissa tila on pieni: "Kamera" (rajoitus näkyy merkissä).
+  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : document.body.dataset.nav === 'drive' ? 'Kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
-  if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
+  if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? (navDrive ? `${it.limit} km/h` : `Valvottu ${it.limit} km/h`) : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
+  // Pekka 19.12. (2.): muissa kuin kameroissa kupla laajenee varoituksen tullessa oikealle ja nimi liukuu esiin
+  // ("Onnettomuus"), hetken päästä kupla pienenee takaisin kuvakkeeseen ja matkaan. Napautus näyttää nimen uudelleen.
+  $('nextTag').textContent = it.kind === 'camera' ? '' : KIND_STYLE[it.kind]?.label || '';
+  card.dataset.key = it.key;
+  card.classList.toggle('is-cam', it.kind === 'camera');
+  if (alerting && it.kind !== 'camera' && tagShownFor !== it.key) {
+    tagShownFor = it.key;
+    openTag();
+  }
+  card.classList.toggle('open', Date.now() < tagOpenUntil && it.kind !== 'camera');
 }
+
 
 function renderSound() {
   $('btnSound').setAttribute('aria-pressed', String(prefs.sound));
@@ -970,6 +1033,9 @@ async function boot() {
     log('prefs', { sound: prefs.sound });
     renderSound();
   };
+  // Merkitse kamera: sama kameramerkki kuin varoituksissa + plus kulmassa (Pekka 19.12.).
+  // Pekka 19.12. (2.): yleinen kamerakuvake, koska napilla voi merkitä myös liikennevalo- ym. kameroita.
+  $('btnMark').innerHTML = `<span class="mark-ico"><svg class="cam-gen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.6l1.6-2.3h5.6l1.6 2.3H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></svg><svg class="mark-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>`;
   $('btnMark').onclick = markCam;
   $('flash').onclick = hideFlash;
   $('hazTri').innerHTML = HAZARD_SVG;
@@ -1041,6 +1107,31 @@ async function boot() {
     meIcon: prefs.meIcon,
   });
   setFollowBtn(true);
+  // Navigointi (Pekka 19.12.): haku, reittivaihtoehdot ja ajo-ohjeet Googlen asettelun mukaan.
+  nav = createNav({
+    map: mapView.map,
+    getLoc: () => (S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : null),
+    unfollow: mapView.unfollow,
+    recenter: mapView.recenter,
+    flash,
+    log,
+    speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'nav' }).catch(() => {}),
+    onState: (st) => {
+      closeSheet();
+      renderNext();
+      // Oma sijainti alapalkin ja kamerakuplan yläpuolelle (Pekka 19.12.: jäi palkin taakse).
+      // Pekka 19.12. (2.): oma sijainti samaan kohtaan kuin Googlella, noin 74 % ruudun korkeudesta -> ei lisäsiirtoa.
+      mapView.setBottomInset(0);
+    },
+  });
+  // Kuplan napautus näyttää kohteen nimen uudelleen (Pekka 19.12.); tiedot avautuvat kartan merkistä.
+  $('next').onclick = () => {
+    if ($('next').dataset.key && !$('next').classList.contains('empty') && $('nextTag').textContent) openTag();
+  };
+  $('hbSearch').onclick = () => nav.open();
+  // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
+  new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
+  if (import.meta.env.DEV) window.__nav = nav;
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
   if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderNext: renderNext, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.
@@ -1048,7 +1139,8 @@ async function boot() {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
   });
   if (!mapView.hasBasemap) $('creditTxt').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic · Ilmatieteen laitos';
-  // Lähdemerkintä OSMF:n ohjeen mukaan: näkyvissä 5 s käynnistyksessä tai kunnes karttaa liikutetaan, sitten i-nappi.
+  // Lähdemerkintä OSMF:n ohjeen mukaan: näkyvissä 5 s käynnistyksessä tai kunnes karttaa liikutetaan. Pekka 19.12.:
+  // sen jälkeen kokonaan pois (ei i-nappia); lisenssit ja lähteet Valikko > Muut > Tietoja ja lähteet (ohje sallii).
   const credit = $('credit');
   const collapseCredit = () => {
     clearTimeout(credit.t);
@@ -1059,7 +1151,7 @@ async function boot() {
     clearTimeout(credit.t);
     credit.t = setTimeout(collapseCredit, 5000);
   };
-  credit.onclick = () => (credit.classList.contains('collapsed') ? showCredit() : renderAbout());
+  credit.onclick = () => renderAbout();
   showCredit();
   for (const ev of ['dragstart', 'zoomstart', 'rotatestart']) mapView.map.on(ev, (e) => e.originalEvent && collapseCredit());
 
