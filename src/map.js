@@ -212,10 +212,47 @@ const NATURE_DAY = {
   minor_casing: '#C9C4B8',
   landcover: { grassland: '#D6E8C8', barren: '#EFEADB', urban_area: '#E3E1DC', farmland: '#E2EDD2', glacier: '#FFFFFF', scrub: '#D3E3C2', forest: '#BFDBAF' },
 };
-export const MAP_THEME = 'luonto-yo'; // Pekan valinta 9.12.2026
+// Rauhallisempi yöteema (Pekka 20.12.: kartta levoton, värit liian erilaiset). Googlen luokittelun ajatus, omat värit:
+// maa ja metsä lähes samaa sävyä (metsä aavistuksen vihreämpi), puistot selvempi vihreä, taajama sinertävän harmaa,
+// pellot maan värisiä, tiet himmeämmät. Vesi: A tummin (kuten Googlella), B hillitty sininen.
+const CALM_NIGHT = (water) => ({
+  ...NATURE_NIGHT,
+  background: '#182023',
+  earth: '#1A2326',
+  water,
+  wood_a: '#1D2B28',
+  wood_b: '#1D2B28',
+  park_a: '#21392F',
+  park_b: '#21392F',
+  scrub_a: '#1C2627',
+  scrub_b: '#1C2627',
+  beach: '#232A2B',
+  sand: '#232A2B',
+  buildings: '#2C343C',
+  industrial: '#232B31',
+  hospital: '#252D35',
+  school: '#252D35',
+  pedestrian: '#252D35',
+  highway: '#98A3AD',
+  major: '#7F8A94',
+  link: '#7F8A94',
+  minor_a: '#38424A',
+  minor_b: '#333C43',
+  minor_service: '#2E363C',
+  other: '#2E363C',
+  bridges_highway: '#98A3AD',
+  bridges_major: '#7F8A94',
+  bridges_link: '#7F8A94',
+  bridges_minor: '#38424A',
+  bridges_other: '#2E363C',
+  landcover: { grassland: '#1C2627', barren: '#1E2528', urban_area: '#252D35', farmland: '#1C2527', glacier: '#2B3236', scrub: '#1C2627', forest: '#1D2B28' },
+});
+export const MAP_THEME = 'rauhallinen-b'; // ehdotus 20.12. (aiemmin 'luonto-yo', Pekan valinta 9.12.2026)
 const THEMES = {
   sininen: () => ({ ...base0, ...pick(lighten(LOGO, Number(localStorage.getItem('mapLight') ?? MAP_LIGHT)), base0) }),
   'luonto-yo': () => ({ ...base0, ...NATURE_NIGHT, landcover: { ...base0.landcover, ...NATURE_NIGHT.landcover } }),
+  'rauhallinen-a': () => { const t = CALM_NIGHT('#101B27'); return { ...base0, ...t, landcover: { ...base0.landcover, ...t.landcover } }; },
+  'rauhallinen-b': () => { const t = CALM_NIGHT('#1B3550'); return { ...base0, ...t, landcover: { ...base0.landcover, ...t.landcover } }; },
   'luonto-paiva': () => {
     const b = namedFlavor('light');
     return { ...b, ...NATURE_DAY, landcover: { ...b.landcover, ...NATURE_DAY.landcover } };
