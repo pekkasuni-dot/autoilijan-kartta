@@ -5,7 +5,7 @@
 //  3) Ajo: ylhäällä ohjebanneri (nuoli, matka ohjeeseen, kadun nimi), alhaalla jäljellä oleva aika, perillä ja Poistu.
 import * as maplibregl from 'maplibre-gl';
 import { searchPlaces, fetchRoutes, navTestMode } from './nav.js';
-import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, stepTitle, stepLead, stepText } from './nav-pure.js';
+import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, stepTitle, stepLead, stepText } from './nav-pure.js';
 
 const ROUTE_BLUE = '#4C6FFF';
 const ROUTE_ALT = '#A9B8FF';
@@ -321,6 +321,17 @@ export function createNav(hooks) {
     return nearRoute(drive.route.coords, drive.hint, [lat, lon], m);
   }
 
+  /** Lähin kohta reitillä ajon aikana -> { lat, lon, off } tai null. */
+  function snap(lat, lon) {
+    if (!drive) return null;
+    const l = locate(drive.route.coords, drive.cum, [lat, lon], drive.hint);
+    const a = drive.route.coords[l.i], b = drive.route.coords[l.i + 1] || a;
+    const kx = Math.cos((lat * Math.PI) / 180);
+    const dx = (b[1] - a[1]) * kx, dy = b[0] - a[0], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((lon - a[1]) * kx * dx + (lat - a[0]) * dy) / l2)) : 0;
+    return { lat: a[0] + t * (b[0] - a[0]), lon: a[1] + t * (b[1] - a[1]), off: l.off };
+  }
+
   setState('idle');
-  return { open, close, onLocation, onRoute, state: () => state };
+  return { open, close, onLocation, onRoute, snap, state: () => state };
 }

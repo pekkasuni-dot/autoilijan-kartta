@@ -24,6 +24,7 @@ import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { createNav } from './nav-ui.js';
+import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
@@ -143,6 +144,7 @@ let alerts = createAlerts();
 const track = [];
 let mapView = null;
 let nav = null;
+const stable = createStabilizer();
 let alertTimer = null;
 const nextTracker = createNext();
 
@@ -366,7 +368,8 @@ function onLocation(loc, err) {
   else S.stillSince = null;
   checkAutoStop(now);
 
-  mapView?.setMe({ lat, lon, heading: r.heading, speed: r.speed });
+  const shownMe = stable.update({ lat, lon, acc: loc.accuracy, speed: r.speed, heading: r.heading, now, snap: nav?.snap(lat, lon) ?? null });
+  mapView?.setMe({ ...shownMe, speed: (r.speed ?? 0) < 2 ? 0 : r.speed });
   renderSpeedo(kmh);
   updateHazard(lat, lon);
   mapView?.setHeading(hd);
