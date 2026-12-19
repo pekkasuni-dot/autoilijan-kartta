@@ -1,4 +1,4 @@
-// Navigoinnin verkkohaut: osoitehaku (Digitransit) ja reitit (openrouteservice). Avaimet tulevat käännöksessä
+// Navigoinnin verkkohaut: osoitehaku (Digitransit) ja reitit (openrouteservice, api.heigit.org; vanha api.openrouteservice.org suljettiin 11/2026). Avaimet tulevat käännöksessä
 // GitHubin salaisuuksista (VITE_DIGITRANSIT_KEY, VITE_ORS_KEY), eivät ole koodissa. Ilman avainta (kehitys) käytetään
 // testidataa, jotta käyttöliittymää voi kokeilla.
 import { getJson, postJson } from './http.js';
@@ -37,7 +37,7 @@ export async function fetchRoutes(from, to, pref = 'fastest') {
     units: 'm',
     ...(pref === 'fastest' ? { alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.6 } } : {}),
   };
-  const fc = await postJson('https://api.openrouteservice.org/v2/directions/driving-car/geojson', body, { timeout: 15000, headers: { Authorization: ORS_KEY } });
+  const fc = await postJson('https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson', body, { timeout: 15000, headers: { Authorization: ORS_KEY } });
   return parseRoutes(fc);
 }
 
