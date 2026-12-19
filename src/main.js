@@ -25,7 +25,7 @@ import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { createNav, shieldHtml } from './nav-ui.js';
 import { createStabilizer } from './stable-pure.js';
-import { KIND_STYLE, iconHtml, CAMERA_SIGN_SVG } from './icons.js';
+import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
@@ -1009,7 +1009,8 @@ async function boot() {
     renderSound();
   };
   // Merkitse kamera: sama kameramerkki kuin varoituksissa + plus kulmassa (Pekka 19.12.).
-  $('btnMark').innerHTML = `<span class="mark-ico">${CAMERA_SIGN_SVG}<svg class="mark-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>`;
+  // Pekka 19.12. (2.): yleinen kamerakuvake, koska napilla voi merkitä myös liikennevalo- ym. kameroita.
+  $('btnMark').innerHTML = `<span class="mark-ico"><svg class="cam-gen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5a2 2 0 0 1 2-2h2.6l1.6-2.3h5.6l1.6 2.3H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></svg><svg class="mark-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>`;
   $('btnMark').onclick = markCam;
   $('flash').onclick = hideFlash;
   $('hazTri').innerHTML = HAZARD_SVG;
@@ -1109,7 +1110,8 @@ async function boot() {
     $('recenter').style.setProperty('--bearing', `${-mapView.map.getBearing()}deg`);
   });
   if (!mapView.hasBasemap) $('creditTxt').textContent = 'Pohjakartta puuttuu · © OpenStreetMap · Fintraffic · Ilmatieteen laitos';
-  // Lähdemerkintä OSMF:n ohjeen mukaan: näkyvissä 5 s käynnistyksessä tai kunnes karttaa liikutetaan, sitten i-nappi.
+  // Lähdemerkintä OSMF:n ohjeen mukaan: näkyvissä 5 s käynnistyksessä tai kunnes karttaa liikutetaan. Pekka 19.12.:
+  // sen jälkeen kokonaan pois (ei i-nappia); lisenssit ja lähteet Valikko > Muut > Tietoja ja lähteet (ohje sallii).
   const credit = $('credit');
   const collapseCredit = () => {
     clearTimeout(credit.t);
@@ -1120,7 +1122,7 @@ async function boot() {
     clearTimeout(credit.t);
     credit.t = setTimeout(collapseCredit, 5000);
   };
-  credit.onclick = () => (credit.classList.contains('collapsed') ? showCredit() : renderAbout());
+  credit.onclick = () => renderAbout();
   showCredit();
   for (const ev of ['dragstart', 'zoomstart', 'rotatestart']) mapView.map.on(ev, (e) => e.originalEvent && collapseCredit());
 

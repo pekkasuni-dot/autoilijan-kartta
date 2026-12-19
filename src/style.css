@@ -370,3 +370,11 @@ body.has-road .hb-road { display: flex; }
   color: var(--ink-muted); font: 400 17px var(--font-sans); text-align: left; }
 .hb-search svg { flex: none; width: 22px; height: 22px; color: var(--ink); }
 body[data-nav='search'] .home-bar, body[data-nav='preview'] .home-bar, body[data-nav='drive'] .home-bar { display: none; }
+
+/* Pekka 19.12. (3.): valikko alas samaan pinoon ylimmäksi; ylänurkka jää tyhjäksi. */
+.menu-btn.side-s3 { top: auto; bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 10px + 3 * (var(--sbtn) + var(--sgap))); }
+.flash { right: 10px; }
+/* Lähdemerkintä katoaa kokonaan 5 s jälkeen (ei i-nappia), Pekka 19.12. */
+.credit { transition: opacity .4s; }
+.credit.collapsed { opacity: 0; pointer-events: none; }
+#btnMark .mark-ico .cam-gen { width: 28px; height: 28px; display: block; }
