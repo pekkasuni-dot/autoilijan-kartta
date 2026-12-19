@@ -6,6 +6,7 @@ import { parsePlaces, parseRoutes } from './nav-pure.js';
 
 const DT_KEY = import.meta.env.VITE_DIGITRANSIT_KEY || '';
 const ORS_KEY = import.meta.env.VITE_ORS_KEY || '';
+const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson';
 export const navTestMode = !DT_KEY || !ORS_KEY;
 
 const TEST_PLACES = [
@@ -37,8 +38,16 @@ export async function fetchRoutes(from, to, pref = 'fastest') {
     units: 'm',
     ...(pref === 'fastest' ? { alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.6 } } : {}),
   };
-  const fc = await postJson('https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson', body, { timeout: 15000, headers: { Authorization: ORS_KEY } });
-  return parseRoutes(fc);
+  // Accept: openrouteservice hylkää pelkän application/json-otsakkeen GeoJSON-vastaukselle (406).
+  const opts = { timeout: 15000, headers: { Authorization: ORS_KEY, Accept: 'application/json, application/geo+json; charset=utf-8' } };
+  try {
+    return parseRoutes(await postJson(ORS_URL, body, opts));
+  } catch (e) {
+    // Vaihtoehtoiset reitit eivät aina onnistu (esim. yli 100 km); silloin yksi reitti.
+    if (!body.alternative_routes) throw e;
+    delete body.alternative_routes;
+    return parseRoutes(await postJson(ORS_URL, body, opts));
+  }
 }
 
 // Testireitit: kolme kaarevaa linjaa, ohjeet muutaman kilometrin välein (vain kehitykseen).

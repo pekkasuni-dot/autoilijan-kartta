@@ -198,7 +198,7 @@ export function createNav(hooks) {
       routes = await fetchRoutes(from, dest, pref);
     } catch (e) {
       hooks.log?.('nav-err', { what: 'route', msg: String(e?.message || e) });
-      $('nvBody').innerHTML = '<p class="nv-wait">Reittiä ei löytynyt. Tarkista verkkoyhteys.</p>';
+      $('nvBody').innerHTML = `<p class="nv-wait">Reittiä ei löytynyt.<br><small>${esc(String(e?.message || e))}</small></p>`;
       return;
     }
     if (!routes.length) {
