@@ -572,6 +572,18 @@ function renderRoad(now = Date.now()) {
   document.body.classList.toggle('has-road', !!r);
 }
 
+// Kuplan nimiteksti auki TAG_MS ajan.
+const TAG_MS = 7000;
+let tagShownFor = null;
+let tagOpenUntil = 0;
+let tagTimer = 0;
+function openTag() {
+  tagOpenUntil = Date.now() + TAG_MS;
+  clearTimeout(tagTimer);
+  tagTimer = setTimeout(renderNext, TAG_MS + 50);
+  $('next').classList.add('open');
+}
+
 function renderNext() {
   const card = $('next');
   const top = S.top; // pysyy samana, kunnes ohitettu (next-pure.js)
@@ -630,10 +642,17 @@ function renderNext() {
   if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? (navDrive ? `${it.limit} km/h` : `Valvottu ${it.limit} km/h`) : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
-  // Pekka 19.12.: muissa kuin kameroissa lyhyt nimi kuplaan ("Onnettomuus 14 km"); napautus avaa tiedot.
+  // Pekka 19.12. (2.): muissa kuin kameroissa kupla laajenee varoituksen tullessa oikealle ja nimi liukuu esiin
+  // ("Onnettomuus"), hetken päästä kupla pienenee takaisin kuvakkeeseen ja matkaan. Napautus näyttää nimen uudelleen.
   $('nextTag').textContent = it.kind === 'camera' ? '' : KIND_STYLE[it.kind]?.label || '';
   card.dataset.key = it.key;
+  if (alerting && it.kind !== 'camera' && tagShownFor !== it.key) {
+    tagShownFor = it.key;
+    openTag();
+  }
+  card.classList.toggle('open', Date.now() < tagOpenUntil && it.kind !== 'camera');
 }
+
 
 function renderSound() {
   $('btnSound').setAttribute('aria-pressed', String(prefs.sound));
@@ -1104,10 +1123,9 @@ async function boot() {
       mapView.setBottomInset(0);
     },
   });
-  // Kuplan napautus avaa kohteen tiedot (Pekka 19.12.), myös ajon aikana kuten valikko.
+  // Kuplan napautus näyttää kohteen nimen uudelleen (Pekka 19.12.); tiedot avautuvat kartan merkistä.
   $('next').onclick = () => {
-    const key = $('next').dataset.key;
-    if (key && !$('next').classList.contains('empty')) renderDetails(key);
+    if ($('next').dataset.key && !$('next').classList.contains('empty') && $('nextTag').textContent) openTag();
   };
   $('hbSearch').onclick = () => nav.open();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).

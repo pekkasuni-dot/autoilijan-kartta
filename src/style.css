@@ -380,7 +380,10 @@ body[data-nav='search'] .home-bar, body[data-nav='preview'] .home-bar, body[data
 #btnMark .mark-ico .cam-gen { width: 28px; height: 28px; display: block; }
 
 /* Kohteen lyhyt nimi kuplassa (ei kameroille), Pekka 19.12. */
-.next-tag { font: 500 18px/1 var(--font-sans); white-space: nowrap; color: var(--ink); }
+.next-tag { font: 600 20px/1 var(--font-sans); white-space: nowrap; color: var(--ink); overflow: hidden;
+  max-width: 0; opacity: 0; margin-right: -10px; transform: translateX(-14px);
+  transition: max-width .45s cubic-bezier(.2,.8,.2,1), opacity .3s, transform .45s cubic-bezier(.2,.8,.2,1), margin-right .45s; }
+.next.open .next-tag { max-width: 240px; opacity: 1; margin-right: 0; transform: none; transition-delay: .15s; }
 .next-tag:empty { display: none; }
 .next.alert .next-tag { color: var(--on-accent); }
 body .next { cursor: pointer; -webkit-tap-highlight-color: transparent; }

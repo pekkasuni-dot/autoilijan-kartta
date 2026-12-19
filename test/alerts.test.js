@@ -104,3 +104,19 @@ test('numeroidulla tiellä kamera ilman tienumeroa ei ole edessä (19.12.)', () 
   assert.ok(aheadOf({ ...cam, user: true }, 65.0, 25.47, 0, 4).ahead);
   assert.ok(aheadOf({ ...cam, road: 4 }, 65.0, 25.47, 0, 4).ahead);
 });
+
+test('samalla tiellä oleva kohde pysyy edessä kaarteessa, kunnes ohitettu tai tie vaihtuu (Pekka 19.12.)', () => {
+  const a = createAlerts();
+  a.setItems([item('o', 'accident', 14000)]);
+  const at = (m, heading, road = 4) => a.update({ lat: N(m), lon: LON, speed: 25, heading, farHeading: heading, now: 1e12, road }).ahead.map((x) => x.item.key);
+  assert.deepEqual(at(0, 0), ['o']);
+  assert.deepEqual(at(200, 70), ['o']); // tie kaartaa, suunta ei osoita kohteeseen
+  assert.deepEqual(at(400, 70, 847), []); // toinen tie
+  assert.deepEqual(at(600, 70), []); // pidätys purkautui tien vaihtuessa
+  const b = createAlerts();
+  b.setItems([item('o', 'accident', 2000)]);
+  const bt = (m, heading) => b.update({ lat: N(m), lon: LON, speed: 25, heading, farHeading: heading, now: 1e12, road: 4 }).ahead.length;
+  assert.equal(bt(0, 0), 1);
+  assert.equal(bt(1900, 0), 1);
+  assert.equal(bt(2700, 90), 0); // ohitettu: etäisyys kasvoi
+});
