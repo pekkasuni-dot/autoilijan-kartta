@@ -62,7 +62,7 @@ function shieldLayer() {
     source: SHIELD_SOURCE,
     layout: {
       'icon-image': ['concat', 'fish:', ['to-string', ['get', 'n']]],
-      'icon-size': 1,
+      'icon-size': 1.15, // Pekka 19.12.: aavistuksen isommaksi, numero luettavampi ajaessa
       'icon-padding': 6,
       // Päällekkäisyys hoidetaan itse (pickShields); muuten kilvet välkkyvät nimien kanssa ajon aikana (Pekka 19.12.).
       'icon-allow-overlap': true,
