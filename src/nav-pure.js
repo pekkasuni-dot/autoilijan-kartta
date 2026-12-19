@@ -176,3 +176,33 @@ export function splitRefs(name) {
   refs.sort((a, b) => (a[0] === 'E') === (b[0] === 'E') ? 0 : a[0] === 'E' ? -1 : 1);
   return { name: rest.join(', '), refs: [...new Set(refs)] };
 }
+
+/** Käännökset, joille piirretään valkoinen nuoli reitille (Pekka 19.12., Googlen tapaan). */
+export const ARROW_TURNS = new Set(['left', 'right', 'sharp-left', 'sharp-right', 'slight-left', 'slight-right', 'roundabout', 'uturn', 'keep-left', 'keep-right']);
+
+/**
+ * Reitin pätkä käännöksen kohdalta: alkaa `before` m ennen käännöstä ja jatkuu `after` m sen jälkeen.
+ * Liikenneympyrässä jatketaan ulosajoon asti (seuraava ohje lähellä). -> [[lat, lon]] tai null.
+ */
+export function turnArrow(coords, cum, at, before = 40, after = 25) {
+  if (!coords?.length || at <= 0 || at >= coords.length - 1) return null;
+  const a = Math.max(0, cum[at] - before), b = Math.min(cum[cum.length - 1], cum[at] + after);
+  const pointAt = (d) => {
+    let i = 0;
+    while (i < cum.length - 2 && cum[i + 1] < d) i++;
+    const seg = cum[i + 1] - cum[i];
+    const t = seg ? (d - cum[i]) / seg : 0;
+    return [coords[i][0] + t * (coords[i + 1][0] - coords[i][0]), coords[i][1] + t * (coords[i + 1][1] - coords[i][1])];
+  };
+  const out = [pointAt(a)];
+  for (let i = 0; i < coords.length; i++) if (cum[i] > a && cum[i] < b) out.push(coords[i]);
+  out.push(pointAt(b));
+  return out.length >= 2 ? out : null;
+}
+
+/** Suunta asteina (0 = pohjoinen) pisteestä a pisteeseen b, [lat, lon]. */
+export function bearing(a, b) {
+  const y = Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0]));
+  const x = Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1]));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}

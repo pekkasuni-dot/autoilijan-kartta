@@ -8,8 +8,8 @@ import { shieldColors } from './roads.js';
 import { searchPlaces, fetchRoutes, navTestMode } from './nav.js';
 import { listen, stopListening, voiceSupported } from './voice.js';
 
-export const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, splitRefs, stepTitle, stepLead, stepText } from './nav-pure.js';
+export const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
+import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, turnArrow, bearing, ARROW_TURNS, splitRefs, stepTitle, stepLead, stepText } from './nav-pure.js';
 
 const ROUTE_BLUE = '#4C6FFF';
 const ROUTE_ALT = '#A9B8FF';
@@ -116,6 +116,17 @@ export function createNav(hooks) {
       paint: { 'line-color': ['case', ['==', ['get', 'sel'], 1], '#1B2FA8', '#5B6BB0'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 6, 12, 10, 16, 16] } }, before);
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'sel'] },
       paint: { 'line-color': ['case', ['==', ['get', 'sel'], 1], ROUTE_BLUE, ROUTE_ALT], 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 4, 12, 7, 16, 12] } }, before);
+    // Seuraavan käännöksen valkoinen nuoli reittiviivan päällä (Pekka 19.12., Googlen tapaan).
+    map.addSource('turn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    if (!map.hasImage('turn-head')) map.addImage('turn-head', arrowHead(), { pixelRatio: 2 });
+    const tw = (k) => ['interpolate', ['exponential', 1.6], ['zoom'], 12, 5 * k, 16, 12 * k, 19, 26 * k];
+    map.addLayer({ id: 'turn-casing', type: 'line', source: 'turn', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-color': '#0B1630', 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 7, 16, 15, 19, 31] } }, before);
+    map.addLayer({ id: 'turn-line', type: 'line', source: 'turn', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-color': '#FFFFFF', 'line-width': tw(1) } }, before);
+    map.addLayer({ id: 'turn-head', type: 'symbol', source: 'turn', filter: ['==', ['geometry-type'], 'Point'],
+      layout: { 'icon-image': 'turn-head', 'icon-anchor': 'bottom', 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 16, 1.4, 19, 3] } }, before);
     // Tienumerot reittiviivan päälle (Pekka 19.12.: jäivät sinisen reitin alle).
     if (map.getLayer('fi_shields')) map.moveLayer('fi_shields', before);
     map.on('click', 'route-line', (e) => {
@@ -150,7 +161,28 @@ export function createNav(hooks) {
       bubbles.push(new maplibregl.Marker({ element: el, anchor: idx % 2 ? 'bottom-left' : 'bottom-right' }).setLngLat([p[1], p[0]]).addTo(map));
     });
   };
+  // Nuolen kärki: valkoinen kolmio tummalla reunalla, kärki ylöspäin (kuvan alareuna = viivan pää).
+  function arrowHead() {
+    const W = 60, H = 50, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.beginPath(); g.moveTo(W / 2, 3); g.lineTo(W - 4, H - 2); g.lineTo(4, H - 2); g.closePath();
+    g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#0B1630'; g.stroke();
+    g.fillStyle = '#FFFFFF'; g.fill();
+    return g.getImageData(0, 0, W, H);
+  }
+  const setTurn = (pts) => {
+    const src = map.getSource('turn');
+    if (!src) return;
+    if (!pts) return src.setData({ type: 'FeatureCollection', features: [] });
+    const ll = pts.map(([a, b]) => [b, a]);
+    src.setData({ type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ll } },
+      { type: 'Feature', properties: { rot: bearing(pts.at(-2), pts.at(-1)) }, geometry: { type: 'Point', coordinates: ll.at(-1) } },
+    ] });
+  };
   const clearRoutes = () => {
+    setTurn(null);
     routes = [];
     if (map.getSource('route')) map.getSource('route').setData({ type: 'FeatureCollection', features: [] });
     for (const m of bubbles) m.remove();
@@ -322,6 +354,11 @@ export function createNav(hooks) {
         .finally(() => drive && (drive.rerouting = false));
     }
     const s = pr.step;
+    const arrowAt = s && ARROW_TURNS.has(s.turn) ? s.at : -1;
+    if (drive.arrowAt !== arrowAt) {
+      drive.arrowAt = arrowAt;
+      setTurn(arrowAt > 0 ? turnArrow(drive.route.coords, drive.cum, arrowAt, 50, 35) : null);
+    }
     $('nbArrow').innerHTML = arrowSvg(s?.turn);
     // Googlen tapaan luku isolla ja yksikkö pienellä ("18 km").
     const dTxt = s && s.turn !== 'arrive' ? fmtDist(pr.toStep) : '';

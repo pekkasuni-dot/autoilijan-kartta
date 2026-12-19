@@ -66,3 +66,17 @@ test('tienumerot kilviksi', () => {
   assert.deepEqual(splitRefs('4, E75; E8'), { name: '', refs: ['E75', 'E8', '4'] });
   assert.deepEqual(splitRefs('Kauppatie'), { name: 'Kauppatie', refs: [] });
 });
+
+test('käännösnuoli: 40 m ennen ja 25 m jälkeen käännöksen', async () => {
+  const { turnArrow, bearing } = await import('../src/nav-pure.js');
+  // Pohjoiseen 200 m, sitten itään 200 m (käännös indeksissä 2).
+  const N = 0.0009, E = 0.0009 / Math.cos((65 * Math.PI) / 180);
+  const coords = [[65, 25], [65 + N, 25], [65 + 2 * N, 25], [65 + 2 * N, 25 + E], [65 + 2 * N, 25 + 2 * E]];
+  const cum = cumulative(coords);
+  const arr = turnArrow(coords, cum, 2);
+  const len = cumulative(arr).at(-1);
+  assert.ok(Math.abs(len - 65) < 2, `pituus ${len}`);
+  assert.deepEqual(arr[1], coords[2]);
+  assert.ok(Math.abs(bearing(arr.at(-2), arr.at(-1)) - 90) < 1);
+  assert.equal(turnArrow(coords, cum, 0), null);
+});
