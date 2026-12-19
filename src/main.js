@@ -25,7 +25,7 @@ import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
 import { createNav } from './nav-ui.js';
 import { createStabilizer } from './stable-pure.js';
-import { KIND_STYLE, iconHtml } from './icons.js';
+import { KIND_STYLE, iconHtml, CAMERA_SIGN_SVG } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
@@ -993,6 +993,8 @@ async function boot() {
     log('prefs', { sound: prefs.sound });
     renderSound();
   };
+  // Merkitse kamera: sama kameramerkki kuin varoituksissa + plus kulmassa (Pekka 19.12.).
+  $('btnMark').innerHTML = `<span class="mark-ico">${CAMERA_SIGN_SVG}<svg class="mark-plus" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>`;
   $('btnMark').onclick = markCam;
   $('flash').onclick = hideFlash;
   $('hazTri').innerHTML = HAZARD_SVG;

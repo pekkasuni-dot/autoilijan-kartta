@@ -347,4 +347,6 @@ body[data-nav='drive'] #btnSound { top: calc(var(--col-top) + 2 * (var(--btn) + 
 body[data-nav='drive'] #recenter { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); }
 body[data-nav='drive'] .next.gps .next-txt { display: flex; }
 body[data-nav='drive'] .credit { bottom: calc(env(safe-area-inset-bottom) + var(--navbar-h) + 70px); }
-#btnMark > svg { width: 26px; height: 26px; }
+#btnMark .mark-ico { position: relative; display: block; width: 24px; height: 24px; margin: 4px 4px 0 0; }
+#btnMark .mark-ico .cam-sign { width: 24px; height: 24px; display: block; }
+#btnMark .mark-plus { position: absolute; right: -8px; top: -8px; width: 12px; height: 12px; }
