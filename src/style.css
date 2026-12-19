@@ -347,3 +347,4 @@ body[data-nav='drive'] #btnSound { top: calc(var(--col-top) + 2 * (var(--btn) + 
 body[data-nav='drive'] #recenter { top: calc(var(--col-top) + 3 * (var(--btn) + 12px)); }
 body[data-nav='drive'] .next.gps .next-txt { display: flex; }
 body[data-nav='drive'] .credit { bottom: calc(env(safe-area-inset-bottom) + var(--navbar-h) + 70px); }
+#btnMark > svg { width: 26px; height: 26px; }
