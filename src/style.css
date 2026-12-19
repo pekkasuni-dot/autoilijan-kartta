@@ -79,7 +79,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #011230; col
 #btnSound.low { color: var(--accent, #FEB70C); }
 
 /* Oma sijainti */
-.me[data-icon='dot'] { width: 26px; height: 26px; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(2, 221, 251, 0.25); }
+.me[data-icon='dot'] { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; background: var(--auto-cyan); border: 3px solid #fff; box-shadow: 0 0 0 5px rgba(2, 221, 251, 0.22), 0 1px 4px rgba(0,0,0,.5); } /* Googlen kokoinen (Pekka 20.12.) */
 .me[data-icon='arrow'], .me[data-icon='car'] { width: 52px; height: 52px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px rgba(2, 221, 251, 0.5)); }
 .me svg { display: block; }
 
@@ -407,3 +407,11 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 .pl-route { background: #8AB4F8; color: #0B1630; }
 .pl-go { background: #1F2A45; color: #8AB4F8; }
 #sheet[data-mode='details'] .sheet-head { padding-left: 16px; }
+
+/* Alapalkin Tallennetut-nappi hakukentän vieressä (Pekka 20.12.). */
+#homeBar .hb-row { display: flex; gap: 10px; }
+.hb-saved { flex: none; width: 48px; height: 48px; border: 0; border-radius: 24px; background: #1F2A45; color: var(--ink); display: grid; place-items: center; }
+.pl-coord { font-variant-numeric: tabular-nums; }
+.drop-pin { filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.sv-row { width: 100%; border: 0; background: none; color: inherit; text-align: left; }
+.hb-search { flex: 1; min-width: 0; }

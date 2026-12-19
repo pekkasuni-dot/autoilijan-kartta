@@ -52,10 +52,22 @@ export async function fetchRoutes(from, to, pref = 'fastest') {
 
 /** Ajoaika sekunteina kohteeseen (tietoikkuna, Pekka 19.12.): yksi reitti ilman ohjeita. */
 export async function fetchDriveTime(from, to) {
-  if (!ORS_KEY) return testRoutes(from, to, 'fastest')[0].dur;
+  if (!ORS_KEY) {
+    const t = testRoutes(from, to, 'fastest')[0];
+    return { dur: t.dur, dist: t.dist };
+  }
   const body = { coordinates: [[from.lon, from.lat], [to.lon, to.lat]], preference: 'fastest', instructions: false, units: 'm' };
   const opts = { timeout: 10000, headers: { Authorization: ORS_KEY, Accept: 'application/json, application/geo+json; charset=utf-8' } };
-  return parseRoutes(await postJson(ORS_URL, body, opts))[0]?.dur ?? null;
+  const r = parseRoutes(await postJson(ORS_URL, body, opts))[0];
+  return r ? { dur: r.dur, dist: r.dist } : null;
+}
+
+/** Osoite koordinaateista (merkitty kohta, Pekka 20.12.): { name, sub } tai null. */
+export async function reverseGeocode(lat, lon) {
+  if (!DT_KEY) return null;
+  const url = `https://api.digitransit.fi/geocoding/v1/reverse?point.lat=${lat.toFixed(6)}&point.lon=${lon.toFixed(6)}&size=1&lang=fi&layers=address,street,venue`;
+  const list = parsePlaces(await getJson(url, { timeout: 8000, headers: { 'digitransit-subscription-key': DT_KEY } }));
+  return list[0] ? { name: list[0].name, sub: list[0].sub } : null;
 }
 
 // Testireitit: kolme kaarevaa linjaa, ohjeet muutaman kilometrin välein (vain kehitykseen).

@@ -28,7 +28,7 @@ import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { hoursStatus } from './hours-pure.js';
-import { fetchDriveTime } from './nav.js';
+import { fetchDriveTime, reverseGeocode } from './nav.js';
 import { fmtDur } from './nav-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
@@ -347,9 +347,19 @@ function onLocation(loc, err) {
         })
         .filter((x) => x.d != null && x.d <= LIST_M && navOk(x.item.pts[0]))
     : [];
-  S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
-  const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
-  S.top = nextTracker.update({ list: wanted.length ? wanted : S.lastAhead, lat, lon, now });
+  // Pekka 20.12.: kotona paikallaan vilahteli kohteita (esim. huoltoasema 20 km) GPS:n suuntaheilunnasta. Edessä-kohteet
+  // vasta, kun on ajettu (yli 15 km/h viimeisen 3 min aikana); pysähdyksissä (valot) lista pysyy ennallaan.
+  const v = r.speed ?? 0;
+  if (v >= 4) S.movedAt = now;
+  const recent = S.movedAt != null && now - S.movedAt < 180000;
+  if (!recent) {
+    S.lastAhead = [];
+    S.top = null;
+  } else if (v >= 2) {
+    S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
+    const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
+    S.top = nextTracker.update({ list: wanted.length ? wanted : S.lastAhead, lat, lon, now });
+  }
 
   // Reaaliaikainen data (aikavälein, ei päällekkäin)
   if (!S.polling) {
@@ -679,7 +689,7 @@ export function render() {
 
 // ---------- Alaikkuna ----------
 let sheetMode = null;
-const FULL_SHEETS = new Set(['menu', 'usercams', 'about', 'dev']);
+const FULL_SHEETS = new Set(['menu', 'usercams', 'about', 'dev', 'saved']);
 const stack = [];
 function openSheet(mode, title, html, { back = false } = {}) {
   if (!back) stack.length = 0;
@@ -695,6 +705,10 @@ function openSheet(mode, title, html, { back = false } = {}) {
   $('sheet').hidden = false;
 }
 function closeSheet() {
+  if (pinShown) {
+    pinShown = null;
+    mapView?.setPin(null);
+  }
   $('sheet').hidden = true;
   sheetMode = null;
   stack.length = 0;
@@ -786,17 +800,18 @@ function placeOf(it) {
   const [lat, lon] = it.pts[0];
   return { id: it.key, name: it.title || KIND_STYLE[it.kind]?.label || 'Kohde', sub: KIND_STYLE[it.kind]?.label || '', lat, lon };
 }
-function renderSave(it) {
-  const on = savedPlaces().some((p) => p.id === it.key);
+function renderSave(pl) {
+  const on = savedPlaces().some((p) => p.id === pl.id);
   const b = $('sheetSave');
   b.hidden = false;
   b.innerHTML = BOOKMARK(on);
   b.setAttribute('aria-label', on ? 'Poista tallennetuista' : 'Tallenna');
   b.onclick = () => {
     const list = savedPlaces();
-    ls.set('savedPlaces', on ? list.filter((p) => p.id !== it.key) : [placeOf(it), ...list].slice(0, 50));
+    const { id, name, sub, lat, lon } = pl;
+    ls.set('savedPlaces', on ? list.filter((p) => p.id !== id) : [{ id, name, sub, lat, lon }, ...list].slice(0, 50));
     haptic.selection();
-    renderSave(it);
+    renderSave(pl);
   };
 }
 function renderPlace(it) {
@@ -806,33 +821,94 @@ function renderPlace(it) {
   const hours = st
     ? `<p class="pl-hours"><span class="${st.open ? 'pl-open' : 'pl-closed'}">${esc(st.text.split(' · ')[0])}</span>${st.text.includes(' · ') ? ` · ${esc(st.text.split(' · ')[1])}` : ''}</p>`
     : it.hours ? `<p class="pl-hours">Aukiolo: ${esc(it.hours)}</p>` : '';
+  placeSheet(placeOf(it), {
+    lines: `${m.title !== label ? `<p class="pl-type">${esc(label)}</p>` : ''}${hours}`,
+    after: m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : '',
+  });
+}
+
+/** Yhteinen paikkaikkuna: nimi + tallennus + sulku, ajoaika ja matka, rivit, Reittiohjeet / Aloita. */
+function placeSheet(p, { lines = '', after = '' } = {}) {
   const loc = S.lastLoc;
   openSheet(
     'details',
-    m.title,
+    p.name,
     `${loc ? `<p class="pl-drive">${CAR_SVG}<span id="plDrive">…</span></p>` : ''}
-     ${m.title !== label ? `<p class="pl-type">${esc(label)}</p>` : ''}
-     ${hours}
+     ${lines}
      <div class="pl-actions"><button class="pl-btn pl-route" id="plRoute"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.5 21.5 12 12 21.5 2.5 12z" fill="#0B1630"/><path d="M9 14.5V12a1.5 1.5 0 0 1 1.5-1.5H15m-2-2 2 2-2 2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Reittiohjeet</button><button class="pl-btn pl-go" id="plGo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 19.5 20 12 16.2 4.5 20z" fill="currentColor"/></svg>Aloita</button></div>
-     ${m.chips.length ? `<div class="dt-chips">${m.chips.map((c) => `<span class="dt-chip k-${it.kind}">${esc(c)}</span>`).join('')}</div>` : ''}`,
+     ${after}`,
   );
-  renderSave(it);
-  $('plRoute').onclick = () => { closeSheet(); nav.routeTo(placeOf(it)); };
-  $('plGo').onclick = () => { closeSheet(); nav.routeTo(placeOf(it), { start: true }); };
+  renderSave(p);
+  $('plRoute').onclick = () => { closeSheet(); nav.routeTo(p); };
+  $('plGo').onclick = () => { closeSheet(); nav.routeTo(p, { start: true }); };
   if (!loc) return;
-  const c = driveCache[it.key];
-  const show = (dur) => $('plDrive') && ($('plDrive').textContent = dur != null ? fmtDur(dur) : '–');
-  if (c && Date.now() - c.at < 120000 && distance(c.lat, c.lon, loc.latitude, loc.longitude) < 300) return show(c.dur);
-  const [lat, lon] = it.pts[0];
-  fetchDriveTime({ lat: loc.latitude, lon: loc.longitude }, { lat, lon })
-    .then((dur) => {
-      driveCache[it.key] = { dur, at: Date.now(), lat: loc.latitude, lon: loc.longitude };
-      show(dur);
+  const c = driveCache[p.id];
+  const show = (r) => {
+    if (!$('plDrive')) return;
+    const air = distance(loc.latitude, loc.longitude, p.lat, p.lon);
+    $('plDrive').textContent = r ? `${fmtDur(r.dur)} · ${showDist(r.dist)}` : showDist(air);
+  };
+  if (c && Date.now() - c.at < 120000 && distance(c.lat, c.lon, loc.latitude, loc.longitude) < 300) return show(c.r);
+  fetchDriveTime({ lat: loc.latitude, lon: loc.longitude }, { lat: p.lat, lon: p.lon })
+    .then((r) => {
+      driveCache[p.id] = { r, at: Date.now(), lat: loc.latitude, lon: loc.longitude };
+      show(r);
     })
     .catch((e) => {
       log('nav-err', { what: 'drivetime', msg: String(e?.message || e) });
       show(null);
     });
+}
+
+// ---------- Merkitty kohta: pitkä painallus kartalla (Pekka 20.12.) ----------
+const coordTxt = (lat, lon) => `(${lat.toFixed(5)}, ${lon.toFixed(5)})`;
+let pinShown = null;
+function openPin(p) {
+  pinShown = p;
+  mapView.setPin(p);
+  const lines = () => `${p.sub ? `<p class="pl-type">${esc(p.sub)}</p>` : ''}<p class="pl-type pl-coord">${coordTxt(p.lat, p.lon)}</p>`;
+  placeSheet(p, { lines: lines() });
+  if (p.resolved) return;
+  reverseGeocode(p.lat, p.lon)
+    .then((a) => {
+      if (!a || pinShown !== p) return;
+      p.name = a.name;
+      p.sub = a.sub;
+      p.resolved = true;
+      placeSheet(p, { lines: lines() });
+    })
+    .catch((e) => log('nav-err', { what: 'reverse', msg: String(e?.message || e) }));
+}
+function pinAt({ lat, lon }) {
+  haptic.selection();
+  openPin({ id: `pin:${lat.toFixed(5)},${lon.toFixed(5)}`, name: 'Merkitty kohta', sub: '', lat, lon });
+}
+
+// ---------- Tallennetut paikat (Pekka 20.12.): alapalkin kirjanmerkkinappi ----------
+function renderSaved() {
+  const list = savedPlaces();
+  const loc = S.lastLoc;
+  openSheet(
+    'saved',
+    'Tallennetut',
+    list.length
+      ? `<div class="rows" id="savedList">${list
+          .map((p, i) => `<button class="row sv-row" data-i="${i}"><span class="ns-pin"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" fill="currentColor"/></svg></span><span class="grow"><b>${esc(p.name)}</b><small>${esc(p.sub || '')}</small></span>${loc ? `<span class="dist">${showDist(distance(loc.latitude, loc.longitude, p.lat, p.lon))}</span>` : ''}</button>`)
+          .join('')}</div>`
+      : '<p class="empty">Ei tallennettuja paikkoja. Tallenna paikka sen tietoikkunan kirjanmerkkinapista. Paikan voi merkitä painamalla karttaa pitkään.</p>',
+  );
+  const el = $('savedList');
+  if (el)
+    el.onclick = (e) => {
+      const b = e.target.closest('.sv-row');
+      if (!b) return;
+      const p = list[Number(b.dataset.i)];
+      mapView.unfollow();
+      mapView.map.easeTo({ center: [p.lon, p.lat], zoom: Math.max(mapView.map.getZoom(), 14), duration: 500 });
+      const it = [...S.places, ...S.camItems].find((x) => x.key === p.id);
+      if (it) renderDetails(it.key);
+      else openPin({ ...p, resolved: true });
+    };
 }
 
 function renderDetails(key) {
@@ -1171,6 +1247,7 @@ async function boot() {
       renderDetails(key);
     },
     onFollow: setFollowBtn,
+    onLongPress: (p) => document.body.dataset.nav !== 'drive' && document.body.dataset.nav !== 'search' && pinAt(p),
     northUp: prefs.northUp,
     meIcon: prefs.meIcon,
   });
@@ -1191,6 +1268,7 @@ async function boot() {
       // Oma sijainti alapalkin ja kamerakuplan yläpuolelle (Pekka 19.12.: jäi palkin taakse).
       // Pekka 19.12. (2.): oma sijainti samaan kohtaan kuin Googlella, noin 74 % ruudun korkeudesta -> ei lisäsiirtoa.
       mapView.setBottomInset(0);
+      mapView.setNavArrow(st === 'drive');
     },
   });
   // Kuplan napautus näyttää kohteen nimen uudelleen (Pekka 19.12.); tiedot avautuvat kartan merkistä.
@@ -1198,6 +1276,7 @@ async function boot() {
     if ($('next').dataset.key && !$('next').classList.contains('empty') && $('nextTag').textContent) openTag();
   };
   $('hbSearch').onclick = () => nav.open();
+  $('hbSaved').onclick = () => renderSaved();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
   if (import.meta.env.DEV) window.__nav = nav;

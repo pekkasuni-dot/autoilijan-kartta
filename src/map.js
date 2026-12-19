@@ -284,7 +284,7 @@ const FINLAND = [
 // Säävaroituksen väri tason mukaan (keltainen / oranssi / punainen).
 const AREA_COLOR = { yellow: '#FEB70C', orange: '#FF8C2B', red: '#E8304A' };
 
-export function createMap(container, { onPick, onUserMove, onFollow, northUp: north = false, meIcon = 'arrow' } = {}) {
+export function createMap(container, { onPick, onUserMove, onFollow, onLongPress, northUp: north = false, meIcon = 'arrow' } = {}) {
   let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
   const map = new maplibregl.Map({
@@ -626,13 +626,50 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
   el.className = 'me';
   let icon = meIcon;
   let hasDir = false;
+  // Pekka 20.12.: nuoli vain navigoidessa; muuten pieni pyöreä piste kuten Googlella.
+  let navArrow = false;
   function drawMe() {
-    const k = hasDir ? icon : 'dot';
+    const k = hasDir && navArrow ? icon : 'dot';
     el.dataset.icon = k;
     el.innerHTML = ME_SVG[k] || '';
+    // Piste pysyy pyöreänä myös 3D-kallistuksessa (muuten litistyy soikioksi).
+    if (typeof me !== 'undefined') me.setPitchAlignment(k === 'dot' ? 'viewport' : 'map');
   }
-  drawMe();
   const me = new maplibregl.Marker({ element: el, rotationAlignment: 'map' });
+  drawMe();
+
+  // Pitkä painallus kartalla (Pekka 20.12., Google Mapsin tapaan): punainen neula ja kohdan tiedot. Kosketuksella
+  // 550 ms paikallaan (alle 10 px liikettä), hiirellä oikea painike.
+  const pinEl = document.createElement('div');
+  pinEl.className = 'drop-pin';
+  pinEl.innerHTML = '<svg viewBox="0 0 28 40" width="30" height="43" aria-hidden="true"><path d="M14 39C14 39 2 23.5 2 13.5A12 12 0 0 1 26 13.5C26 23.5 14 39 14 39Z" fill="#E8304A" stroke="#fff" stroke-width="1.6"/><circle cx="14" cy="13.5" r="4.6" fill="#7A0F1F"/></svg>';
+  const pin = new maplibregl.Marker({ element: pinEl, anchor: 'bottom' });
+  {
+    const cv = map.getCanvasContainer();
+    let lp = null;
+    const cancel = () => {
+      if (lp) clearTimeout(lp.t);
+      lp = null;
+    };
+    cv.addEventListener('touchstart', (e) => {
+      cancel();
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const r = cv.getBoundingClientRect();
+      const x = t.clientX - r.left, y = t.clientY - r.top;
+      lp = { x: t.clientX, y: t.clientY, t: setTimeout(() => {
+        lp = null;
+        const ll = map.unproject([x, y]);
+        onLongPress?.({ lat: ll.lat, lon: ll.lng });
+      }, 550) };
+    }, { passive: true });
+    cv.addEventListener('touchmove', (e) => {
+      if (lp && Math.hypot(e.touches[0].clientX - lp.x, e.touches[0].clientY - lp.y) > 10) cancel();
+    }, { passive: true });
+    cv.addEventListener('touchend', cancel, { passive: true });
+    cv.addEventListener('touchcancel', cancel, { passive: true });
+    map.on('contextmenu', (e) => onLongPress?.({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
+  }
   let meAdded = false;
   let follow = true;
   let lastH = null;
@@ -788,6 +825,17 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
         shown = { lat, lon, h: heading ?? 0, zoom: map.getZoom(), pitch: map.getPitch() };
       }
       if (!rafId && !document.hidden) rafId = requestAnimationFrame(anim);
+    },
+    /** Nuoli (navigointi) vai piste (muulloin). */
+    setNavArrow(on) {
+      if (navArrow === !!on) return;
+      navArrow = !!on;
+      drawMe();
+    },
+    /** Merkitty kohta (pitkä painallus, Pekka 20.12.): punainen neula. null = pois. */
+    setPin(p) {
+      if (!p) return pin.remove();
+      pin.setLngLat([p.lon, p.lat]).addTo(map);
     },
     /** Vastasuunnan kohteet (kamerat, ruuhkat) himmeiksi: kohteen suunta yli 90° omasta. */
     setHeading(h) {
