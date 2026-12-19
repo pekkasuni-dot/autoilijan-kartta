@@ -96,3 +96,11 @@ test('vain oma tie: eri tienumero tai kaukana sivussa ei ole edessä (Pekka 17.1
   assert.equal(aheadOf(straight, 65.0, 25.0, 0, 4).ahead, null);
   assert.ok(aheadOf(straight, 65.0, 25.0, 0, 847).ahead);
 });
+
+test('numeroidulla tiellä kamera ilman tienumeroa ei ole edessä (19.12.)', () => {
+  const cam = { kind: 'camera', pts: [[65.01, 25.47]], bearing: null, road: null };
+  assert.ok(aheadOf(cam, 65.0, 25.47, 0, null).ahead);
+  assert.equal(aheadOf(cam, 65.0, 25.47, 0, 4).ahead, null);
+  assert.ok(aheadOf({ ...cam, user: true }, 65.0, 25.47, 0, 4).ahead);
+  assert.ok(aheadOf({ ...cam, road: 4 }, 65.0, 25.47, 0, 4).ahead);
+});

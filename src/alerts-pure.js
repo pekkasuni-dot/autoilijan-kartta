@@ -91,7 +91,10 @@ export function aheadOf(item, lat, lon, heading, road = null) {
   let raw = Infinity;
   // Pekka 17.12.: tietyö tuli toiselta tieltä (ajettiin vt 4, ilmoitus tieltä 847). Kun molempien tienumerot tiedetään
   // ja ne eroavat, kohde ei ole edessä.
-  const otherRoad = road != null && item.road != null && item.road !== road;
+  // Pekka 19.12.: numeroidulla tiellä (vt 4) varoitti katukamerasta, jolla ei ole tienumeroa. Numeroidulla tiellä
+  // kamera ilman numeroa ei ole edessä (omat merkinnät poikkeus).
+  const noRoadCam = road != null && item.kind === 'camera' && !item.user && item.road == null;
+  const otherRoad = noRoadCam || (road != null && item.road != null && item.road !== road);
   const dirOk = !otherRoad && (item.bearing == null || heading == null || angleDiff(item.bearing, heading) <= DIR_DEG);
   for (const [plat, plon] of item.pts) {
     const d = distance(lat, lon, plat, plon);

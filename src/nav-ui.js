@@ -5,7 +5,7 @@
 //  3) Ajo: ylhäällä ohjebanneri (nuoli, matka ohjeeseen, kadun nimi), alhaalla jäljellä oleva aika, perillä ja Poistu.
 import * as maplibregl from 'maplibre-gl';
 import { searchPlaces, fetchRoutes, navTestMode } from './nav.js';
-import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, stepTitle, stepLead, stepText } from './nav-pure.js';
+import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, stepTitle, stepLead, stepText } from './nav-pure.js';
 
 const ROUTE_BLUE = '#4C6FFF';
 const ROUTE_ALT = '#A9B8FF';
@@ -315,6 +315,12 @@ export function createNav(hooks) {
     hooks.recenter?.();
   }
 
+  /** Onko piste reitillä edessäpäin (enintään m metrin päässä reittiviivasta). */
+  function onRoute(lat, lon, m = 50) {
+    if (!drive) return true;
+    return nearRoute(drive.route.coords, drive.hint, [lat, lon], m);
+  }
+
   setState('idle');
-  return { open, close, onLocation, state: () => state };
+  return { open, close, onLocation, onRoute, state: () => state };
 }

@@ -157,6 +157,8 @@ function setAllItems() {
   mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
 }
 
+// Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
+const navOk = (p) => !nav || nav.state() !== 'drive' || nav.onRoute(p[0], p[1], 50);
 // Kameran rajoitus nyt: talvella talvirajoitus, jos OSM:ssä on sellainen (maxspeed:conditional "80 @ winter").
 const camLimit = (c) => (c.winter != null && isWinter(new Date()) ? c.winter : c.limit ?? null);
 
@@ -174,6 +176,7 @@ function setCameras(all) {
     bearing: c.dir ?? null,
     limit: camLimit(c),
     camType: c.user ? 'user' : c.type === 'signal' ? 'signal' : 'speed',
+    road: c.road ?? null,
     summer: c.limit ?? null,
     winter: c.winter ?? null,
     title: c.user ? 'Ilmoitettu kamera (oma merkintä)' : c.type === 'signal' ? 'Liikennevalokamera' : 'Nopeuskamera',
@@ -300,6 +303,10 @@ function onLocation(loc, err) {
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
+    if (!w.cam.test && !navOk([w.cam.lat, w.cam.lon])) {
+      log('warn-skip', { cam: w.cam.id, d: Math.round(w.d), why: 'ei-reitilla' });
+      continue;
+    }
     const text = phrase(w.cam, w.d);
     const say = S.mode === 'js' && (prefs.camera || w.cam.test);
     // Ääni vain ylinopeudella: jos rajoitus tiedetään ja nopeus on sen sisällä, kortti näytetään ilman ääntä.
@@ -330,9 +337,9 @@ function onLocation(loc, err) {
         .filter((c) => Math.abs(c.pts[0][0] - lat) < 0.3 && Math.abs(c.pts[0][1] - lon) < 0.6)
         .map((c) => {
           const near = Math.abs(c.pts[0][0] - lat) < 0.03 && Math.abs(c.pts[0][1] - lon) < 0.06;
-          return { item: c, d: aheadOf(c, lat, lon, near ? hd : farHeading ?? hd).ahead?.d };
+          return { item: c, d: aheadOf(c, lat, lon, near ? hd : farHeading ?? hd, S.road ?? null).ahead?.d };
         })
-        .filter((x) => x.d != null && x.d <= LIST_M)
+        .filter((x) => x.d != null && x.d <= LIST_M && navOk(x.item.pts[0]))
     : [];
   S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
   const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));

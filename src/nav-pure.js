@@ -145,3 +145,16 @@ export function stepText(s) {
 }
 /** Bannerin pieni etuliite Googlen tapaan ("suuntaan" Siipipeilintie). */
 export const stepLead = (s) => (!s || s.turn === 'arrive' ? '' : s.turn === 'depart' || s.turn === 'straight' ? 'suuntaan' : (VERB[s.turn] || '').toLowerCase());
+
+/** Onko piste p enintään m metrin päässä reitistä kohdasta from eteenpäin. */
+export function nearRoute(coords, from, p, m = 50) {
+  const kx = 111320 * Math.cos(rad(p[0])), ky = 110540;
+  for (let i = Math.max(0, from - 2); i < coords.length - 1; i++) {
+    const a = coords[i], b = coords[i + 1];
+    const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+    if (Math.hypot(ax + t * dx, ay + t * dy) <= m) return true;
+  }
+  return false;
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePlaces, parseRoutes, fmtDur, fmtDurShort, fmtDist, cumulative, progress, stepText, stepTitle, stepLead } from '../src/nav-pure.js';
+import { nearRoute, parsePlaces, parseRoutes, fmtDur, fmtDurShort, fmtDist, cumulative, progress, stepText, stepTitle, stepLead } from '../src/nav-pure.js';
 
 test('osoitehaun vastaus', () => {
   const fc = { features: [
@@ -53,4 +53,10 @@ test('edistyminen reitillä ja perille saapuminen', () => {
   assert.equal(b.arrived, true);
   const off = progress(route, cum, [65.005, 25.003]);
   assert.ok(off.off > 100);
+});
+
+test('piste reitin varrella', () => {
+  const coords = [[65, 25], [65.01, 25], [65.02, 25]];
+  assert.equal(nearRoute(coords, 0, [65.015, 25.0005], 50), true);
+  assert.equal(nearRoute(coords, 0, [65.015, 25.003], 50), false);
 });
