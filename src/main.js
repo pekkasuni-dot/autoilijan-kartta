@@ -23,6 +23,7 @@ import { limitAt, limitsStatus, roadRailAt, roadAt } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
+import { createNav } from './nav-ui.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { log, openLog } from './log.js';
@@ -141,6 +142,7 @@ let engine = createEngine([], { fixedDistance });
 let alerts = createAlerts();
 const track = [];
 let mapView = null;
+let nav = null;
 let alertTimer = null;
 const nextTracker = createNext();
 
@@ -294,6 +296,7 @@ function onLocation(loc, err) {
   const road = roadAt({ lat, lon, heading: r.heading, now });
   if (road !== S.road) log('road', { road });
   S.road = road;
+  nav?.onLocation({ lat, lon });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
   for (const w of r.warnings) {
@@ -1041,6 +1044,22 @@ async function boot() {
     meIcon: prefs.meIcon,
   });
   setFollowBtn(true);
+  // Navigointi (Pekka 19.12.): haku, reittivaihtoehdot ja ajo-ohjeet Googlen asettelun mukaan.
+  nav = createNav({
+    map: mapView.map,
+    getLoc: () => (S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : null),
+    unfollow: mapView.unfollow,
+    recenter: mapView.recenter,
+    flash,
+    log,
+    speak: (text) => prefs.sound && Koe.speak({ text, by: 'js', cam: 'nav' }).catch(() => {}),
+    onState: () => {
+      closeSheet();
+      renderNext();
+    },
+  });
+  $('btnSearch').onclick = () => nav.open();
+  if (import.meta.env.DEV) window.__nav = nav;
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
   if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderNext: renderNext, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });
   // Kompassin neula osoittaa pohjoiseen kartan kääntyessä.

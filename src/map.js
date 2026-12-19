@@ -762,6 +762,13 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
       onFollow?.(true);
       if (fix && !rafId) rafId = requestAnimationFrame(anim);
     },
+    /** Seuranta pois ohjelmallisesti (reittinäkymä näyttää koko reitin). */
+    unfollow() {
+      follow = false;
+      onFollow?.(false);
+      // Seurannan yläreunan täyte pois, muuten koko reitin sovitus (fitBounds) loitontaa liikaa.
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    },
     isFollowing: () => follow,
     setMeIcon(k) {
       icon = k;
