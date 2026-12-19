@@ -158,3 +158,21 @@ export function nearRoute(coords, from, p, m = 50) {
   }
   return false;
 }
+
+/**
+ * Kadun nimi ja tienumerot erikseen bannerin kilpiä varten (Pekka 19.12., Googlen malli "E75 E8 Oulutie").
+ * openrouteservicen nimi on esim. "Oulutie, 4" tai "4, E75". -> { name, refs: ['E75', '4'] } (E-tiet ensin).
+ */
+export function splitRefs(name) {
+  const refs = [];
+  const rest = [];
+  for (const part of String(name || '').split(/[,;]\s*/)) {
+    const t = part.trim();
+    if (!t) continue;
+    if (/^E ?\d{1,3}$/i.test(t)) refs.push(t.replace(/\s/g, '').toUpperCase());
+    else if (/^\d{1,3}$/.test(t)) refs.push(t);
+    else rest.push(t);
+  }
+  refs.sort((a, b) => (a[0] === 'E') === (b[0] === 'E') ? 0 : a[0] === 'E' ? -1 : 1);
+  return { name: rest.join(', '), refs: [...new Set(refs)] };
+}

@@ -4,8 +4,9 @@
 //     alhaalla kortti: kesto vihreänä, perillä-aika, matka, Nopein/Lyhin ja Aloita.
 //  3) Ajo: ylhäällä ohjebanneri (nuoli, matka ohjeeseen, kadun nimi), alhaalla jäljellä oleva aika, perillä ja Poistu.
 import * as maplibregl from 'maplibre-gl';
+import { shieldColors } from './roads.js';
 import { searchPlaces, fetchRoutes, navTestMode } from './nav.js';
-import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, stepTitle, stepLead, stepText } from './nav-pure.js';
+import { fmtDur, fmtDurShort, fmtDist, fmtClock, cumulative, progress, nearRoute, locate, splitRefs, stepTitle, stepLead, stepText } from './nav-pure.js';
 
 const ROUTE_BLUE = '#4C6FFF';
 const ROUTE_ALT = '#A9B8FF';
@@ -40,6 +41,10 @@ function bubbleAt(r, all) {
     if (others.length && d > bestD) [best, bestD] = [p, d];
   }
   return best;
+}
+function shieldHtml(r) {
+  const c = r[0] === 'E' ? { bg: '#2E8B3E', fg: '#FFFFFF', border: '#FFFFFF' } : shieldColors(Number(r));
+  return `<i class="nb-shield" style="background:${c.bg};color:${c.fg};border-color:${c.border}">${esc(r)}</i>`;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -283,7 +288,10 @@ export function createNav(hooks) {
     $('nbArrow').innerHTML = arrowSvg(s?.turn);
     $('nbDist').textContent = s && s.turn !== 'arrive' ? fmtDist(pr.toStep) : '';
     $('nbLead').textContent = stepLead(s);
-    $('nbTitle').textContent = stepTitle(s);
+    // Tienumerot kilpinä ennen nimeä (E-tie vihreä, valtatie punainen, kantatie keltainen, seututie valkoinen).
+    const sr = splitRefs(s?.name);
+    const title = sr.refs.length ? sr.name || '' : stepTitle(s);
+    $('nbTitle').innerHTML = sr.refs.map(shieldHtml).join('') + `<span>${esc(title)}</span>`;
     $('nbmLeft').textContent = fmtDurShort(pr.leftDur);
     $('nbmEta').textContent = `klo ${fmtClock(Date.now() + pr.leftDur * 1000)} · ${fmtDist(pr.left)}`;
     // Puheohje kahdesti: noin 500 m ennen (taajamassa 200 m) ja juuri ennen käännöstä.

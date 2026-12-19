@@ -69,6 +69,6 @@ function testRoutes(from, to, pref) {
     const steps = turns.map((turn, k) => ({ turn, text: '', name: names[k] || '', dist: dist / 5, dur: dist / speed / 5, at: Math.round((k * n) / 5), exit: turn === 'roundabout' ? 2 : null }));
     return { coords, dist, dur: dist / speed, steps };
   };
-  const r = [mk(0, 24, ['Siipipeilintie', 'Kauppatie', 'Valtatie 4', 'Kemintie', 'Koskikatu', '']), mk(0.35, 23, ['Siipipeilintie', 'Ouluntie', 'Valtatie 20', 'Ranuantie', 'Koskikatu', '']), mk(-0.25, 21, ['Siipipeilintie', 'Rantatie', 'Seututie 847', 'Kemintie', 'Koskikatu', ''])];
+  const r = [mk(0, 24, ['Siipipeilintie', 'Oulutie, 4, E75', 'Valtatie 4', 'Kemintie', 'Koskikatu', '']), mk(0.35, 23, ['Siipipeilintie', 'Ouluntie', 'Valtatie 20', 'Ranuantie', 'Koskikatu', '']), mk(-0.25, 21, ['Siipipeilintie', 'Rantatie', 'Seututie 847', 'Kemintie', 'Koskikatu', ''])];
   return pref === 'shortest' ? [r.sort((a, b) => a.dist - b.dist)[0]] : r.sort((a, b) => a.dur - b.dur);
 }

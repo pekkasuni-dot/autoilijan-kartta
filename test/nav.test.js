@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nearRoute, parsePlaces, parseRoutes, fmtDur, fmtDurShort, fmtDist, cumulative, progress, stepText, stepTitle, stepLead } from '../src/nav-pure.js';
+import { splitRefs, nearRoute, parsePlaces, parseRoutes, fmtDur, fmtDurShort, fmtDist, cumulative, progress, stepText, stepTitle, stepLead } from '../src/nav-pure.js';
 
 test('osoitehaun vastaus', () => {
   const fc = { features: [
@@ -59,4 +59,10 @@ test('piste reitin varrella', () => {
   const coords = [[65, 25], [65.01, 25], [65.02, 25]];
   assert.equal(nearRoute(coords, 0, [65.015, 25.0005], 50), true);
   assert.equal(nearRoute(coords, 0, [65.015, 25.003], 50), false);
+});
+
+test('tienumerot kilviksi', () => {
+  assert.deepEqual(splitRefs('Oulutie, 4'), { name: 'Oulutie', refs: ['4'] });
+  assert.deepEqual(splitRefs('4, E75; E8'), { name: '', refs: ['E75', 'E8', '4'] });
+  assert.deepEqual(splitRefs('Kauppatie'), { name: 'Kauppatie', refs: [] });
 });
