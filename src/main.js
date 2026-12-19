@@ -462,6 +462,7 @@ function renderSpeedo(kmh) {
   $('speedNow').textContent = String(kmh ?? Math.round((S.lastLoc.speedEst ?? 0) * 3.6));
   $('limitSign').hidden = S.roadLimit == null;
   $('limitSign').textContent = S.roadLimit ?? '';
+  $('limitSign').classList.toggle('n3', (S.roadLimit ?? 0) > 99);
   $('speedo').classList.toggle('over', S.over);
 }
 
@@ -600,12 +601,15 @@ function renderNext() {
     return;
   }
   // Kamera, jonka rajoitus tiedetään: iso rajoitusmerkki kuvakkeena (Pekka 17.12.), muuten suomalainen kameramerkki.
-  $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
+  const navDrive = document.body.dataset.nav === 'drive';
+  // Navigoinnin alapalkissa kamera = suomalainen keltainen kameramerkki, ettei sekoitu rajoitusmerkkiin (Pekka 19.12.).
+  if (navDrive && it.kind === 'camera') $('nextIcon').innerHTML = iconHtml('camera', { camType: it.camType });
+  else $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
   // Navigoinnin alapalkissa tila on pieni: "Kamera" (rajoitus näkyy merkissä).
   $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : document.body.dataset.nav === 'drive' ? 'Kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
-  if (it.kind === 'camera') $('nextSub').textContent = [it.limit && document.body.dataset.nav !== 'drive' ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
+  if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? (navDrive ? `${it.limit} km/h` : `Valvottu ${it.limit} km/h`) : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
 }

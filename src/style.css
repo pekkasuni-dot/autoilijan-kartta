@@ -318,22 +318,28 @@ body[data-nav='preview'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard) { di
 body[data-nav='drive'] { --bar-h: var(--navbar-h); --col-top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 12px); }
 /* Pekka 19.12.: navigoidessa alareunassa yksi palkki Googlen tapaan: vasemmalla oma nopeus, oikealla rajoitusmerkki.
    Kun kamera tai muu kohde on edessä, palkki laajenee koko leveydelle ja näyttää kohteen, tien ja matkan. */
-body[data-nav='drive'] .speedo { height: 68px; width: auto !important; padding: 8px 8px 8px 16px !important; border-radius: 34px; gap: 10px;
+/* Googlen mallin mukaan (Pekka 19.12.): tiivis, kevyt rajoitusmerkki (ohut punainen kehä, normaali fontti). */
+body[data-nav='drive'] .speedo .limit-sign { width: 44px; height: 44px; border-width: 3.5px; border-color: #D93025; font: 500 19px/1 var(--font-sans); letter-spacing: -0.3px; }
+body[data-nav='drive'] .speedo .limit-sign.n3 { font-size: 16px; letter-spacing: -0.6px; }
+body[data-nav='drive'] .speedo .speed-now { min-width: 0; }
+body[data-nav='drive'] .speedo .speed-now b { font: 500 28px/1 var(--font-sans); letter-spacing: -0.5px; }
+body[data-nav='drive'] .speedo .speed-now small { font-size: 11px; margin-top: 1px; }
+body[data-nav='drive'] .speedo { height: 60px; width: auto !important; padding: 8px 8px 8px 14px !important; border-radius: 30px; gap: 8px;
   transition: background .3s, border-color .3s, box-shadow .3s; }
-body[data-nav='drive'] .speedo:has(.limit-sign[hidden]) { padding: 8px 18px !important; }
+body[data-nav='drive'] .speedo:has(.limit-sign[hidden]) { padding: 8px 16px !important; }
 body[data-nav='drive'] .speedo .speed-now { order: 0; }
 body[data-nav='drive'] .speedo .limit-sign { order: 1; }
 body[data-nav='drive'] .speedo.over { background: var(--glass-bg-solid); }
 body[data-nav='drive'] .speedo.over .speed-now b { color: var(--danger); }
-body[data-nav='drive'] .next { top: auto; left: 12px; right: 10px; height: 68px; z-index: 4;
-  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px); gap: 8px; padding: 0 16px 0 calc(var(--speedo-w, 76px) + 8px); border-radius: 34px;
-  clip-path: inset(0 0 0 0 round 34px); transition: clip-path .35s cubic-bezier(.2,.8,.2,1), background .3s; }
+body[data-nav='drive'] .next { top: auto; left: 12px; right: 10px; height: 60px; z-index: 4;
+  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px); gap: 8px; padding: 0 16px 0 calc(var(--speedo-w, 76px) + 8px); border-radius: 30px;
+  clip-path: inset(0 0 0 0 round 30px); transition: clip-path .35s cubic-bezier(.2,.8,.2,1), background .3s; }
 body[data-nav='drive'] .next > * { transition: opacity .25s .1s; }
-body[data-nav='drive'] .next.empty { clip-path: inset(0 calc(100% - var(--speedo-w, 76px)) 0 0 round 34px); pointer-events: none; }
+body[data-nav='drive'] .next.empty { clip-path: inset(0 calc(100% - var(--speedo-w, 76px)) 0 0 round 30px); pointer-events: none; }
 body[data-nav='drive'] .next.empty > * { opacity: 0; transition-delay: 0s; }
 /* Laajentunut palkki: nopeusosa läpinäkyvä, jotta kokonaisuus on yksi palkki; erotinviiva rajoituksen jälkeen. */
 body[data-nav='drive']:has(.next:not(.empty)) .speedo { background: transparent; border-color: transparent; box-shadow: none; }
-body[data-nav='drive'] .next::before { content: ''; position: absolute; left: calc(var(--speedo-w, 76px) - 1px); top: 14px; bottom: 14px; width: 1px; background: rgba(255,255,255,.18); }
+body[data-nav='drive'] .next::before { content: ''; position: absolute; left: calc(var(--speedo-w, 76px) - 1px); top: 12px; bottom: 12px; width: 1px; background: rgba(255,255,255,.18); }
 body[data-nav='drive']:has(.next.alert) .speedo { color: var(--on-accent); }
 body[data-nav='drive']:has(.next.alert) .speedo .speed-now small { color: var(--on-accent); }
 body[data-nav='drive'] .next.alert::before { background: rgba(1,18,48,.25); }
@@ -341,7 +347,7 @@ body[data-nav='drive'] .next-txt b { font-size: 15px; }
 body[data-nav='drive'] .next-txt small { font-size: 12px; }
 body[data-nav='drive'] .next-dist { font-size: 20px; }
 body[data-nav='drive'] .next .limit-big { width: 42px; height: 42px; }
-body[data-nav='drive'] .next .kicon { width: 40px; height: 40px; }
+body[data-nav='drive'] .next .kicon { width: 38px; height: 38px; }
 body[data-nav='drive'] #btnSearch { display: none; }
 body[data-nav='drive'] #btnMark { top: calc(var(--col-top) + var(--btn) + 12px); }
 body[data-nav='drive'] #btnSound { top: calc(var(--col-top) + 2 * (var(--btn) + 12px)); }
