@@ -247,7 +247,7 @@ const CALM_NIGHT = (water) => ({
   bridges_other: '#2E363C',
   landcover: { grassland: '#1C2627', barren: '#1E2528', urban_area: '#252D35', farmland: '#1C2527', glacier: '#2B3236', scrub: '#1C2627', forest: '#1D2B28' },
 });
-export const MAP_THEME = 'rauhallinen-b'; // ehdotus 20.12. (aiemmin 'luonto-yo', Pekan valinta 9.12.2026)
+export const MAP_THEME = 'rauhallinen-a'; // Pekan valinta 20.12.2026 (vesi tummin); aiemmin 'luonto-yo' (9.12.)
 const THEMES = {
   sininen: () => ({ ...base0, ...pick(lighten(LOGO, Number(localStorage.getItem('mapLight') ?? MAP_LIGHT)), base0) }),
   'luonto-yo': () => ({ ...base0, ...NATURE_NIGHT, landcover: { ...base0.landcover, ...NATURE_NIGHT.landcover } }),
