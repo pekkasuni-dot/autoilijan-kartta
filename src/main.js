@@ -19,11 +19,11 @@ import { loadPlaces, refreshPlaces } from './places.js';
 import { poll, liveStatus } from './live.js';
 import { weatherAt, areaAt } from './weather-pure.js';
 import { A13_PATH, A13_CX, A13_CY } from './a13.js';
-import { limitAt, limitsStatus, roadRailAt, roadAt } from './limits.js';
+import { limitAt, limitsStatus, roadRailAt, roadAt, roadInfo } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
 import { createMap } from './map.js';
-import { createNav } from './nav-ui.js';
+import { createNav, shieldHtml } from './nav-ui.js';
 import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml, CAMERA_SIGN_SVG } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
@@ -301,6 +301,7 @@ function onLocation(loc, err) {
   const road = roadAt({ lat, lon, heading: r.heading, now });
   if (road !== S.road) log('road', { road });
   S.road = road;
+  renderRoad(now);
   nav?.onLocation({ lat, lon });
 
   // Kamerat (kirjataan aina 'warn'-riveinä, jotta natiivivertailu pysyy vertailukelpoisena).
@@ -557,6 +558,18 @@ function hideFlash() {
   clearTimeout(flash.t);
   el.classList.remove('show');
   flash.t = setTimeout(() => (el.hidden = true), 350);
+}
+
+// Alapalkin nykyinen tie (Pekka 19.12.): tienumeron kilpi ja nimi, kun ne tiedetään (OSM, limits.js).
+let roadKey = '';
+function renderRoad(now = Date.now()) {
+  const r = roadInfo(now);
+  const key = r ? `${r.ref ?? ''}|${r.name ?? ''}` : '';
+  if (key === roadKey) return;
+  roadKey = key;
+  const el = $('hbRoad');
+  el.innerHTML = r ? (r.ref ? shieldHtml(String(r.ref)) : '') + (r.name ? `<span>${esc(r.name)}</span>` : r.ref ? `<span>Tie ${r.ref}</span>` : '') : '';
+  document.body.classList.toggle('has-road', !!r);
 }
 
 function renderNext() {
@@ -1085,7 +1098,7 @@ async function boot() {
       mapView.setBottomInset(0);
     },
   });
-  $('btnSearch').onclick = () => nav.open();
+  $('hbSearch').onclick = () => nav.open();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
   if (import.meta.env.DEV) window.__nav = nav;

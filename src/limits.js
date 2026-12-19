@@ -71,10 +71,15 @@ let lastRoad = null;
 export function roadAt({ lat, lon, heading, now = Date.now() }) {
   const m = matchRoad([...ways.values()], lat, lon, heading);
   if (m) {
-    lastRoad = { ref: m.ref, at: now };
+    lastRoad = { ref: m.ref, name: m.name ?? null, at: now };
     return m.ref;
   }
   return lastRoad && now - lastRoad.at < 30000 ? lastRoad.ref : null;
+}
+
+/** Nykyinen tie alapalkkia varten: { ref, name } tai null (Pekka 19.12.). */
+export function roadInfo(now = Date.now()) {
+  return lastRoad && now - lastRoad.at < 30000 && (lastRoad.ref || lastRoad.name) ? { ref: lastRoad.ref, name: lastRoad.name } : null;
 }
 
 export const limitsStatus = () => ({ ways: ways.size, cells: loaded.size, failing: Date.now() < failUntil });

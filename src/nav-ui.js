@@ -42,7 +42,7 @@ function bubbleAt(r, all) {
   }
   return best;
 }
-function shieldHtml(r) {
+export function shieldHtml(r) {
   const c = r[0] === 'E' ? { bg: '#2E8B3E', fg: '#FFFFFF', border: '#FFFFFF' } : shieldColors(Number(r));
   return `<i class="nb-shield" style="background:${c.bg};color:${c.fg};border-color:${c.border}">${esc(r)}</i>`;
 }
