@@ -396,7 +396,7 @@ function updateTrain({ lat, lon, kmh, now }) {
 }
 
 function updateLimit({ lat, lon, heading, kmh, now }) {
-  const limit = heading != null || S.roadLimit != null ? limitAt({ lat, lon, heading, now }) : null;
+  const limit = limitAt({ lat, lon, heading, now });
   if (limit !== S.roadLimit) log('limit', { limit, kmh });
   S.roadLimit = limit;
   const over = overspeed(S.over, kmh, limit, prefs.margin);

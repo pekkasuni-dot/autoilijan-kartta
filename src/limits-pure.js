@@ -160,7 +160,9 @@ function segInfo(lat, lon, a, b) {
 
 /** Lähin tie, jonka suunta täsmää kulkusuuntaan. Palauttaa {limit, way, d} tai null. */
 export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MATCH_M) {
-  if (heading == null) return null;
+  // Pekka 20.12.: paikallaan (suunta ei tiedossa) näytetään lähimmän tien rajoitus, mutta vain hyvin läheltä (15 m),
+  // ettei viereinen tie sekoitu. Suunnasta riippuva rajoitus luetaan menosuuntaan.
+  if (heading == null) maxD = Math.min(maxD, 15);
   let best = null;
   for (const w of ways) {
     const p = w.pts;
@@ -170,8 +172,8 @@ export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MA
       if (w.rail) break;
       const s = segInfo(lat, lon, a, b);
       if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
-      const fwd = angleDiff(s.brg, heading) <= MATCH_DEG;
-      const back = angleDiff((s.brg + 180) % 360, heading) <= MATCH_DEG;
+      const fwd = heading == null || angleDiff(s.brg, heading) <= MATCH_DEG;
+      const back = heading != null && angleDiff((s.brg + 180) % 360, heading) <= MATCH_DEG;
       if (!fwd && !(back && !w.oneway)) continue;
       const limit = limitOfTags(w.tags, fwd, date);
       if (limit != null) best = { limit, way: w.id, d: s.d };

@@ -51,7 +51,9 @@ test('sijainti tiehen', () => {
   assert.equal(matchLimit(ways, 60.005, 25.0035, 2, summer)?.limit, 60);
   // Kaukana tiestä:
   assert.equal(matchLimit(ways, 60.005, 25.0018, 0, summer), null);
-  assert.equal(matchLimit(ways, 60.005, 25.0, null, summer), null);
+  // Paikallaan (suunta ei tiedossa): lähin tie 15 m:n sisällä (Pekka 20.12.), kauempaa ei mitään.
+  assert.equal(matchLimit(ways, 60.005, 25.0, null, summer)?.limit, 80);
+  assert.equal(matchLimit(ways, 60.005, 25.0004, null, summer), null);
 });
 
 test('ylinopeus ja ruudut', () => {

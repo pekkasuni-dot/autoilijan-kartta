@@ -61,9 +61,11 @@ function prune(lat, lon) {
 export function limitAt({ lat, lon, heading, now = Date.now() }) {
   const { key } = cellOf(lat, lon);
   if (!loaded.has(key) && !busy && now >= failUntil) load(lat, lon, now);
+  // Paikallaan (liikennevalot): edellinen rajoitus pysyy, kun ollaan yhä samassa kohdassa (Pekka 20.12.).
+  if (heading == null && last && Math.abs(last.lat - lat) < 0.0004 && Math.abs(last.lon - lon) < 0.0008) return last.limit;
   const m = matchLimit([...ways.values()], lat, lon, heading, new Date(now));
   if (m) {
-    last = { limit: m.limit, at: now };
+    last = { limit: m.limit, at: now, lat, lon };
     return m.limit;
   }
   return last && now - last.at < HOLD_MS ? last.limit : null;
