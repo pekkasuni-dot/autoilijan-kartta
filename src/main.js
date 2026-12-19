@@ -570,8 +570,7 @@ function renderNext() {
   card.classList.toggle('gps', isDriving() && S.gpsLost && prefs.gpsWarn);
   // Navigoidessa kortti on nopeusmittarin vieressä ja näkyy vain, kun edessä on jotain (Pekka 19.12.).
   card.classList.toggle('empty', !(isDriving() && S.gpsLost && prefs.gpsWarn) && (!isDriving() || S.train || !it));
-  const sp = $('speedo');
-  if (sp && !sp.hidden) document.body.style.setProperty('--chip-left', `${Math.round(sp.getBoundingClientRect().right + 10)}px`);
+
   if (isDriving() && S.gpsLost && prefs.gpsWarn) {
     $('nextIcon').innerHTML = '';
     $('nextTitle').textContent = 'GPS-signaali puuttuu';
@@ -602,7 +601,8 @@ function renderNext() {
   }
   // Kamera, jonka rajoitus tiedetään: iso rajoitusmerkki kuvakkeena (Pekka 17.12.), muuten suomalainen kameramerkki.
   $('nextIcon').innerHTML = it.kind === 'camera' && it.limit ? `<span class="limit-big${it.limit > 99 ? ' n3' : ''}">${it.limit}</span>` : iconHtml(it.kind);
-  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
+  // Navigoinnin alapalkissa tila on pieni: "Kamera" (rajoitus näkyy merkissä).
+  $('nextTitle').textContent = it.kind === 'camera' ? (it.camType === 'signal' ? 'Valokamera' : it.camType === 'user' ? 'Oma kamera' : document.body.dataset.nav === 'drive' ? 'Kamera' : 'Nopeuskamera') : ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind) ? it.title : KIND_STYLE[it.kind]?.label || it.title;
   const place = ['rest', 'services', 'fuel', 'camp', 'caravan'].includes(it.kind);
   // Kamera: pieni liikennemerkki + "valvottu rajoitus", jotta ei sekoitu tien nykyiseen rajoitukseen (Pekka 10.12.).
   if (it.kind === 'camera') $('nextSub').textContent = [it.limit && document.body.dataset.nav !== 'drive' ? `Valvottu ${it.limit} km/h` : '', roadTxt(it)].filter(Boolean).join(' · ');
@@ -1074,6 +1074,8 @@ async function boot() {
     },
   });
   $('btnSearch').onclick = () => nav.open();
+  // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
+  new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
   if (import.meta.env.DEV) window.__nav = nav;
   if (import.meta.env.DEV) window.__mapView = mapView; // kuvakaappauksia varten
   if (import.meta.env.DEV) Object.assign(window, { __S: S, __renderNext: renderNext, __renderDetails: renderDetails, __setAll: setAllItems, __hazard: updateHazard, __flash: flash });

@@ -149,7 +149,7 @@ h3 { margin: 18px 0 4px; font: 600 13px/1 var(--font-sans); color: var(--ink-mut
 .hazard.open .haz-pill { clip-path: inset(0 0 0 0 round 0 999px 999px 0); opacity: 1; }
 .haz-pill b { display: block; font: 600 16px/1.2 var(--font-sans); white-space: nowrap; }
 .haz-pill small { display: block; color: #ffd27a; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid var(--danger);
+.limit-sign { width: 52px; height: 52px; border-radius: 50%; box-sizing: border-box; border: 6px solid #E3001B; /* liikennemerkin punainen kuten kameran merkissä */
   background: #fff; color: #000; display: grid; place-items: center; font: 700 22px/1 -apple-system, system-ui, sans-serif; }
 .limit-sign[hidden] { display: none; }
 .speed-now { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; text-align: center; }
@@ -316,10 +316,27 @@ b.accent { color: var(--accent); }
 body[data-nav='search'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard, .flash),
 body[data-nav='preview'] :is(.next, .side-btn, .menu-btn, .speedo, .hazard) { display: none !important; }
 body[data-nav='drive'] { --bar-h: var(--navbar-h); --col-top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 12px); }
-/* Pekka 19.12.: ylhäällä oli liian täyttä. Navigoidessa varoituskortti nopeusmittarin viereen alas, piiloon kun tyhjä. */
-body[data-nav='drive'] .next { top: auto; left: var(--chip-left, 104px); right: 10px; height: 60px;
-  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 42px); gap: 8px; padding: 0 12px 0 8px; border-radius: 30px; }
-body[data-nav='drive'] .next.empty { display: none; }
+/* Pekka 19.12.: navigoidessa alareunassa yksi palkki Googlen tapaan: vasemmalla oma nopeus, oikealla rajoitusmerkki.
+   Kun kamera tai muu kohde on edessä, palkki laajenee koko leveydelle ja näyttää kohteen, tien ja matkan. */
+body[data-nav='drive'] .speedo { height: 68px; width: auto !important; padding: 8px 8px 8px 16px !important; border-radius: 34px; gap: 10px;
+  transition: background .3s, border-color .3s, box-shadow .3s; }
+body[data-nav='drive'] .speedo:has(.limit-sign[hidden]) { padding: 8px 18px !important; }
+body[data-nav='drive'] .speedo .speed-now { order: 0; }
+body[data-nav='drive'] .speedo .limit-sign { order: 1; }
+body[data-nav='drive'] .speedo.over { background: var(--glass-bg-solid); }
+body[data-nav='drive'] .speedo.over .speed-now b { color: var(--danger); }
+body[data-nav='drive'] .next { top: auto; left: 12px; right: 10px; height: 68px; z-index: 4;
+  bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px); gap: 8px; padding: 0 16px 0 calc(var(--speedo-w, 76px) + 8px); border-radius: 34px;
+  clip-path: inset(0 0 0 0 round 34px); transition: clip-path .35s cubic-bezier(.2,.8,.2,1), background .3s; }
+body[data-nav='drive'] .next > * { transition: opacity .25s .1s; }
+body[data-nav='drive'] .next.empty { clip-path: inset(0 calc(100% - var(--speedo-w, 76px)) 0 0 round 34px); pointer-events: none; }
+body[data-nav='drive'] .next.empty > * { opacity: 0; transition-delay: 0s; }
+/* Laajentunut palkki: nopeusosa läpinäkyvä, jotta kokonaisuus on yksi palkki; erotinviiva rajoituksen jälkeen. */
+body[data-nav='drive']:has(.next:not(.empty)) .speedo { background: transparent; border-color: transparent; box-shadow: none; }
+body[data-nav='drive'] .next::before { content: ''; position: absolute; left: calc(var(--speedo-w, 76px) - 1px); top: 14px; bottom: 14px; width: 1px; background: rgba(255,255,255,.18); }
+body[data-nav='drive']:has(.next.alert) .speedo { color: var(--on-accent); }
+body[data-nav='drive']:has(.next.alert) .speedo .speed-now small { color: var(--on-accent); }
+body[data-nav='drive'] .next.alert::before { background: rgba(1,18,48,.25); }
 body[data-nav='drive'] .next-txt b { font-size: 15px; }
 body[data-nav='drive'] .next-txt small { font-size: 12px; }
 body[data-nav='drive'] .next-dist { font-size: 20px; }
