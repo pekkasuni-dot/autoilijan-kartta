@@ -332,6 +332,7 @@ body[data-nav='drive'] .speedo .limit-sign { order: 1; }
 body[data-nav='drive'] .speedo.over { background: var(--glass-bg-solid); }
 /* Ylinopeus oranssina (Pekka 19.12.): Suni-design systemin oranssi trails #FF9F43. */
 body[data-nav='drive'] .speedo.over .speed-now b { color: #FF9F43; }
+body[data-nav='drive']:has(.next.alert) .speedo.over .speed-now b { color: #B3203A; } /* keltaisella pohjalla oranssi ei erotu: danger (vaalea) */
 body[data-nav='drive'] .next { top: auto; left: 12px; right: 10px; height: 60px; z-index: 4;
   bottom: calc(env(safe-area-inset-bottom) + var(--bar-h) + 34px); gap: 8px; padding: 0 16px 0 calc(var(--speedo-w, 76px) + 8px); border-radius: 30px;
   clip-path: inset(0 0 0 0 round 30px); transition: clip-path .35s cubic-bezier(.2,.8,.2,1), background .3s; }
