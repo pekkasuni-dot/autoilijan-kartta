@@ -10,6 +10,7 @@ import { roadLayers, drawShield, pickShields, shieldNumber, shieldMinZoom, SHIEL
 import { KIND_STYLE } from './icons.js';
 import { TILT_BOTTOM, drawPin, drawCameraPin, drawCircleMark } from './pins.js';
 import { bigZoom, sidePairs, dedupeNear } from './declutter-pure.js';
+import { themeFor } from './sun-pure.js';
 
 // Sama pohjakartta kuin Eräkartoissa: koko Suomi z0–14 (nimestä huolimatta), R2:n julkinen osoite.
 export const PMTILES_URL = import.meta.env.VITE_PMTILES_URL || 'https://pub-4d2201b2ec46455b99c2284bebccfc3b.r2.dev/proto/lappi.pmtiles';
@@ -247,12 +248,36 @@ const CALM_NIGHT = (water) => ({
   bridges_other: '#2E363C',
   landcover: { grassland: '#1C2627', barren: '#1E2528', urban_area: '#252D35', farmland: '#1C2527', glacier: '#2B3236', scrub: '#1C2627', forest: '#1D2B28' },
 });
+// Päiväversio samalla luokittelulla (Pekka 20.12.): vaalea maa, metsä aavistuksen vihreämpi, puistot selvempi vihreä,
+// taajama vaalean sinertävän harmaa, vesi hillitty sininen, tiet valkoiset harmaalla reunalla.
+const CALM_DAY = {
+  ...NATURE_DAY,
+  background: '#E9E8E3',
+  earth: '#EFEEE9',
+  water: '#A7C6E0',
+  wood_a: '#DCE6D3',
+  wood_b: '#DCE6D3',
+  park_a: '#C7DFBF',
+  park_b: '#C7DFBF',
+  scrub_a: '#E3E8DA',
+  scrub_b: '#E3E8DA',
+  buildings: '#DADCE0',
+  industrial: '#E4E5E8',
+  hospital: '#E6E6EA',
+  school: '#E6E6EA',
+  pedestrian: '#E6E6EA',
+  landcover: { grassland: '#E3E8DA', barren: '#ECEAE3', urban_area: '#E6E7EB', farmland: '#E9EDE1', glacier: '#FFFFFF', scrub: '#E3E8DA', forest: '#DCE6D3' },
+};
 export const MAP_THEME = 'rauhallinen-a'; // Pekan valinta 20.12.2026 (vesi tummin); aiemmin 'luonto-yo' (9.12.)
 const THEMES = {
   sininen: () => ({ ...base0, ...pick(lighten(LOGO, Number(localStorage.getItem('mapLight') ?? MAP_LIGHT)), base0) }),
   'luonto-yo': () => ({ ...base0, ...NATURE_NIGHT, landcover: { ...base0.landcover, ...NATURE_NIGHT.landcover } }),
   'rauhallinen-a': () => { const t = CALM_NIGHT('#101B27'); return { ...base0, ...t, landcover: { ...base0.landcover, ...t.landcover } }; },
   'rauhallinen-b': () => { const t = CALM_NIGHT('#1B3550'); return { ...base0, ...t, landcover: { ...base0.landcover, ...t.landcover } }; },
+  'rauhallinen-paiva': () => {
+    const b = namedFlavor('light');
+    return { ...b, ...CALM_DAY, landcover: { ...b.landcover, ...CALM_DAY.landcover } };
+  },
   'luonto-paiva': () => {
     const b = namedFlavor('light');
     return { ...b, ...NATURE_DAY, landcover: { ...b.landcover, ...NATURE_DAY.landcover } };
@@ -261,8 +286,22 @@ const THEMES = {
 function pick(obj, base) {
   return Object.fromEntries(Object.entries(obj).filter(([k]) => k in base));
 }
-export const THEME_NAME = THEMES[localStorage.getItem('mapTheme')] ? localStorage.getItem('mapTheme') : MAP_THEME;
+// Karttavärit asetuksesta (Valikko > Kartta > Karttavärit, Pekka 20.12.): automaattinen (auringon mukaan), vaalea,
+// tumma tai sovelluksen värit (logon sininen). Kehittäjän mapTheme ohittaa.
+const THEME_OF = { night: 'rauhallinen-a', day: 'rauhallinen-paiva', app: 'sininen' };
+export function resolveTheme(pref, date = new Date(), lat, lon) {
+  return THEME_OF[themeFor(pref || 'auto', date, lat, lon)];
+}
+const savedPrefs = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('prefs')) || {};
+  } catch {
+    return {};
+  }
+})();
+export const THEME_NAME = THEMES[localStorage.getItem('mapTheme')] ? localStorage.getItem('mapTheme') : resolveTheme(savedPrefs.mapColors);
 export const FLAVOR = THEMES[THEME_NAME]();
+const flavorLayers = (name) => roadLayers(layers('protomaps', THEMES[name](), { lang: 'fi' }));
 if (import.meta.env.DEV) window.__flavor = FLAVOR;
 
 function style(url) {
@@ -324,6 +363,7 @@ const AREA_COLOR = { yellow: '#FEB70C', orange: '#FF8C2B', red: '#E8304A' };
 export function createMap(container, { onPick, onUserMove, onFollow, onLongPress, northUp: north = false, meIcon = 'arrow' } = {}) {
   let northUp = north;
   const url = localStorage.getItem('pmtilesUrl') || PMTILES_URL;
+  let themeNow = THEME_NAME;
   const map = new maplibregl.Map({
     container,
     style: style(url),
@@ -863,6 +903,24 @@ export function createMap(container, { onPick, onUserMove, onFollow, onLongPress
       }
       if (!rafId && !document.hidden) rafId = requestAnimationFrame(anim);
     },
+    /** Karttavärien vaihto lennossa: pohjakartan tasojen värit uudesta teemasta (ei uutta tyyliä, ei välähdystä). */
+    setTheme(name) {
+      if (!THEMES[name] || name === themeNow || !url) return;
+      themeNow = name;
+      ready.then(() => {
+        for (const l of flavorLayers(name)) {
+          if (!map.getLayer(l.id)) continue;
+          for (const [k, v] of Object.entries(l.paint || {})) {
+            try {
+              map.setPaintProperty(l.id, k, v);
+            } catch {
+              /* ominaisuus ei käy tasolle */
+            }
+          }
+        }
+      });
+    },
+    themeName: () => themeNow,
     /** Nuoli (navigointi) vai piste (muulloin). */
     setNavArrow(on) {
       if (navArrow === !!on) return;

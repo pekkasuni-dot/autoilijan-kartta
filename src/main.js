@@ -22,7 +22,7 @@ import { A13_PATH, A13_CX, A13_CY } from './a13.js';
 import { limitAt, limitsStatus, roadRailAt, roadAt, roadInfo } from './limits.js';
 import { overspeed, isWinter, trainState } from './limits-pure.js';
 import { createNext } from './next-pure.js';
-import { createMap } from './map.js';
+import { createMap, resolveTheme } from './map.js';
 import { createNav, shieldHtml } from './nav-ui.js';
 import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
@@ -91,6 +91,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 // ---------- Asetukset ----------
 const DEFAULT_PREFS = {
+  mapColors: 'auto', // Pekka 20.12.: auto (auringon mukaan) | light | dark | app
   sound: true,
   camera: true,
   accident: true,
@@ -950,6 +951,7 @@ const PICKS = {
   dist: { pref: 'warnDist', opts: [[0, 'Automaattinen'], [250, '250 m'], [500, '500 m'], [750, '750 m'], [1000, '1 km']], short: (v) => (v ? (v >= 1000 ? '1 km' : `${v} m`) : 'Auto') },
   margin: { pref: 'margin', opts: [[0, 'Tarkka'], [3, '+3 km/h'], [5, '+5 km/h']] },
   me: { pref: 'meIcon', opts: [['arrow', 'Nuoli'], ['car', 'Auto'], ['dot', 'Piste']] },
+  colors: { pref: 'mapColors', opts: [['auto', 'Automaattinen'], ['light', 'Vaalea'], ['dark', 'Tumma'], ['app', 'Sovelluksen värit']], short: (v) => ({ auto: 'Auto', light: 'Vaalea', dark: 'Tumma', app: 'Sovellus' })[v] || 'Auto' },
   north: { pref: 'northUp', opts: [[false, 'Ajosuunta, 3D'], [true, 'Pohjoinen ylös']] },
 };
 let menuTab = ls.get('menuTab', 'warn');
@@ -981,7 +983,7 @@ function menuTabHtml(tab) {
       grp('Ajo', sw('autoStart', prefs.autoStart, 'Käynnisty automaattisesti') + sw('keepAwake', prefs.keepAwake, 'Näyttö pysyy päällä') + sw('gpsWarn', prefs.gpsWarn, 'GPS-katkovaroitus'), 'Ajo alkaa itsestään, kun auto liikkuu, ja päättyy 10 minuutin pysähdyksen jälkeen.')
     );
   if (tab === 'map')
-    return grp('Kartta', pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti')) + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat') + sw('rt-camp', prefs.restTypes.camp, 'Leirintä- ja matkailuvaunualueet'));
+    return grp('Kartta', pickRow('colors', 'Karttavärit') + pickRow('north', 'Kartan suunta') + pickRow('me', 'Oma sijainti'), 'Automaattinen: vaalea päivällä, tumma kun on pimeää (auringon mukaan).') + grp('Näytä kartalla', sw('rt-rest', prefs.restTypes.rest, 'Levähdysalueet') + sw('rt-services', prefs.restTypes.services, 'Huoltoalueet') + sw('rt-fuel', prefs.restTypes.fuel, 'Huoltoasemat') + sw('rt-camp', prefs.restTypes.camp, 'Leirintä- ja matkailuvaunualueet'));
   return grp('', navRow('usercams', 'Omat kamerat', userCams().length) + navRow('about', 'Tietoja ja lähteet') + navRow('dev', 'Kehittäjä'));
 }
 
@@ -1017,6 +1019,13 @@ function openPick(row) {
 function closePick() {
   document.querySelector('.pick-pop')?.remove();
 }
+// Karttavärit (Pekka 20.12.): automaattinen vaihto auringon mukaan tarkistetaan minuutin välein.
+function applyTheme() {
+  const loc = S.lastLoc;
+  mapView?.setTheme(resolveTheme(prefs.mapColors, new Date(), loc?.latitude, loc?.longitude));
+}
+setInterval(applyTheme, 60000);
+
 function choosePick(id, v) {
   const pk = PICKS[id];
   if (id === 'north') setNorthUp(v);
@@ -1030,6 +1039,7 @@ function choosePick(id, v) {
     prefs[pk.pref] = v;
     savePrefs();
     log('prefs', { [pk.pref]: v });
+    if (id === 'colors') applyTheme();
   }
   if (id === 'dist' && isDriving()) Koe.start({ driveId: ls.get('driveId'), mode: S.mode, testPoints: testPoints(), warnDist: prefs.warnDist }).catch(() => {});
   haptic.selection();
