@@ -288,7 +288,10 @@ export function createNav(hooks) {
     }
     const s = pr.step;
     $('nbArrow').innerHTML = arrowSvg(s?.turn);
-    $('nbDist').textContent = s && s.turn !== 'arrive' ? fmtDist(pr.toStep) : '';
+    // Googlen tapaan luku isolla ja yksikkö pienellä ("18 km").
+    const dTxt = s && s.turn !== 'arrive' ? fmtDist(pr.toStep) : '';
+    const dm = dTxt.match(/^(.*?)\s*(km|m)$/);
+    $('nbDist').innerHTML = dm ? `${esc(dm[1])}<i>${dm[2]}</i>` : esc(dTxt);
     $('nbLead').textContent = stepLead(s);
     // Tienumerot kilpinä ennen nimeä (E-tie vihreä, valtatie punainen, kantatie keltainen, seututie valkoinen).
     const sr = splitRefs(s?.name);

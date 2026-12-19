@@ -1079,7 +1079,8 @@ async function boot() {
       closeSheet();
       renderNext();
       // Oma sijainti alapalkin ja kamerakuplan yläpuolelle (Pekka 19.12.: jäi palkin taakse).
-      mapView.setBottomInset(st === 'drive' ? $('navBottom').getBoundingClientRect().height + 64 : 0);
+      // Pekka 19.12. (2.): oma sijainti samaan kohtaan kuin Googlella, noin 74 % ruudun korkeudesta -> ei lisäsiirtoa.
+      mapView.setBottomInset(0);
     },
   });
   $('btnSearch').onclick = () => nav.open();
