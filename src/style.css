@@ -387,3 +387,6 @@ body[data-nav='search'] .home-bar, body[data-nav='preview'] .home-bar, body[data
 .next-tag:empty { display: none; }
 .next.alert .next-tag { color: var(--on-accent); }
 body .next { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* Pekka 19.12.: onnettomuus- ym. kuvake isommaksi kuplassa (kiekko lähes kuplan korkuinen); kamera ennallaan. */
+body .next:not(.is-cam) { padding-left: 5px; }
+body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px; height: 44px; }

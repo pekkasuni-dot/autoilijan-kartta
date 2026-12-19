@@ -646,6 +646,7 @@ function renderNext() {
   // ("Onnettomuus"), hetken päästä kupla pienenee takaisin kuvakkeeseen ja matkaan. Napautus näyttää nimen uudelleen.
   $('nextTag').textContent = it.kind === 'camera' ? '' : KIND_STYLE[it.kind]?.label || '';
   card.dataset.key = it.key;
+  card.classList.toggle('is-cam', it.kind === 'camera');
   if (alerting && it.kind !== 'camera' && tagShownFor !== it.key) {
     tagShownFor = it.key;
     openTag();
