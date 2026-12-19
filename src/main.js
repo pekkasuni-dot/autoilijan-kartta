@@ -115,7 +115,6 @@ const DEFAULT_PREFS = {
   haptics: true, // värinäpalaute (vain sovelluksessa)
   meIcon: 'arrow', // oman sijainnin merkki: arrow | car | dot
   voiceMsg: true, // kuljettajien ääniviestit: ilmoitus ja merkit kartalla (Pekka 19.12., prototyyppi)
-  voiceAutoplay: true, // viesti soitetaan heti ilmoituksen jälkeen
 };
 export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
@@ -979,7 +978,7 @@ function menuTabHtml(tab) {
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
       grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat')) +
-      grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa') + sw('voiceAutoplay', prefs.voiceAutoplay, 'Soita viesti heti'), 'Mikrofoninapilla voit nauhoittaa muille viestin, esim. "poroja tiellä". Viesti on voimassa 30 min.')
+      grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa'), 'Ilmoituksessa on Toista-nappi; viestiä ei soiteta itsestään. Mikrofoninapilla voit nauhoittaa muille viestin, esim. "poroja tiellä". Viesti on voimassa 30 min.')
     );
   if (tab === 'sound')
     return (

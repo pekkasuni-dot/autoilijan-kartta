@@ -442,3 +442,20 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 @keyframes vm-rot { to { transform: rotate(360deg); } }
 .vm-play { width: 100%; margin: 6px 0 4px; }
 body[data-nav='search'] #btnVoice, body[data-nav='preview'] #btnVoice { display: none !important; }
+
+/* Saapuneen ääniviestin ilmoitus ylhäällä (Pekka 20.12.): iso Toista-nappi, sulkeutuu itsestään 90 s jälkeen. */
+.vm-pop { position: fixed; z-index: 7; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 12px);
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 22px;
+  background: var(--glass-bg-solid); border: 2px solid #8E5CF7; box-shadow: var(--glass-shadow); color: var(--ink);
+  transform: translateY(-24px); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
+.vm-pop.show { transform: none; opacity: 1; }
+.vm-pop[hidden] { display: none; }
+.vm-pop-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #8E5CF7; color: #fff; display: grid; place-items: center; }
+.vm-pop-ico svg { width: 26px; height: 26px; }
+.vm-pop-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vm-pop-txt b { font-size: 16px; }
+.vm-pop-txt small { font-size: 13px; color: var(--ink-muted); }
+.vm-pop-q { font-size: 15px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-pop-play { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #FEB70C; color: #111; font-size: 26px; padding-left: 4px; }
+.vm-pop-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: var(--ink); font-size: 16px; align-self: flex-start; }
+body[data-nav='drive'] .vm-pop { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h, 0px) + 12px); }

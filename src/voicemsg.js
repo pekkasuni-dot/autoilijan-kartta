@@ -5,8 +5,9 @@
 // Paikka on se, jossa nauhoitus aloitettiin.
 // Vastaanotto: palvelimelta haetaan minuutin välein viestit noin 45 km säteeltä (alue pyöristetty 0,25° ruutuihin,
 // joten tarkkaa sijaintia ei lähetetä). Kun viesti on edessä ja noin 15 min päässä keskinopeudella, sovellus sanoo
-// "Kuljettajan ääniviesti noin 12 minuutin päässä" ja soittaa viestin. Kartalla violetti mikrofonimerkki, josta
-// viestin voi toistaa (myös ajossa).
+// lyhyesti "Kuljettajan ääniviesti noin 12 minuutin päässä" ja näyttää ylhäällä ilmoituksen, jossa on viestin teksti
+// ja Toista-nappi. Viestiä ei soiteta itsestään (Pekka 20.12.: voisi ärsyttää). Kartalla violetti mikrofonimerkki,
+// josta viestin voi toistaa myös myöhemmin (myös ajossa).
 // Palvelin: worker/ (Cloudflare Worker + D1). Osoite käännöksessä (VITE_VIESTIT_URL) tai Kehittäjä-näkymästä.
 import { Capacitor } from '@capacitor/core';
 import { getJson, postJson } from './http.js';
@@ -220,14 +221,8 @@ async function fetchAudio(id) {
 }
 
 /** Toisto napista (tietoikkuna). */
-export async function playMessage(id) {
-  try {
-    ctx.log('vm', { act: 'play', id });
-    await playAudio(id, await fetchAudio(id));
-  } catch (e) {
-    ctx.log('vm', { act: 'play-err', id, msg: String(e?.message || e) });
-    ctx.flash('Viestiä ei voitu toistaa (vanhentunut tai ei yhteyttä).', 5000);
-  }
+export function playMessage(id) {
+  return enqueue([id]);
 }
 
 // ---------- Vastaanotto ----------
@@ -263,24 +258,67 @@ export function onLocation({ lat, lon, speed, heading, road, now = Date.now() })
   notify(hits.sort((a, b) => a.d - b.d));
 }
 
-// Toistot jonossa: useampi viesti kerralla soitetaan peräkkäin, lähin ensin.
+// Ilmoitus: lyhyt puhe + ponnahdusilmoitus Toista-napilla. Ääni haetaan valmiiksi, jotta toisto alkaa heti.
+// Toistot jonossa: useampi viesti soitetaan peräkkäin, lähin ensin.
 let queue = Promise.resolve();
+const POP_MS = 90000;
+let pop = null; // { ids, timer }
 function notify(hits) {
   const { msg, d } = hits[0];
   const eta = sayEta(d, avg.value());
   const text = hits.length === 1 ? `Kuljettajan ääniviesti ${eta}.` : `${hits.length} kuljettajan ääniviestiä edessä, lähin ${eta}.`;
   ctx.log('vm', { act: 'notify', ids: hits.map((h) => h.msg.id), d: Math.round(d), text });
   ctx.announce(text, itemOf(msg), d, `vm:${msg.id}`);
-  if (!ctx.prefs.sound || !ctx.prefs.voiceAutoplay) return;
-  for (const h of hits) {
+  for (const h of hits) fetchAudio(h.msg.id).catch(() => {});
+  showPop(hits.map((h) => h.msg), eta);
+}
+
+function enqueue(ids) {
+  for (const id of ids) {
     queue = queue.then(async () => {
       try {
-        await playAudio(h.msg.id, await fetchAudio(h.msg.id));
+        ctx.log('vm', { act: 'play', id });
+        await playAudio(id, await fetchAudio(id));
       } catch (e) {
-        ctx.log('vm', { act: 'play-err', id: h.msg.id, msg: String(e?.message || e) });
+        ctx.log('vm', { act: 'play-err', id, msg: String(e?.message || e) });
+        ctx.flash('Viestiä ei voitu toistaa (vanhentunut tai ei yhteyttä).', 5000);
       }
     });
   }
+  return queue;
+}
+
+function showPop(msgs, eta) {
+  const el = document.getElementById('vmPop');
+  if (!el) return;
+  clearTimeout(pop?.timer);
+  const many = msgs.length > 1;
+  el.innerHTML = `<span class="vm-pop-ico">${MIC_SVG}</span>
+    <span class="vm-pop-txt"><b>${many ? `${msgs.length} kuljettajan ääniviestiä` : 'Kuljettajan ääniviesti'}</b><small>${esc(eta)}</small>${msgs.map((m) => `<span class="vm-pop-q">"${esc(m.transcript)}"</span>`).slice(0, 3).join('')}</span>
+    <button class="vm-pop-play" data-pop="play" aria-label="Toista viesti">▶</button>
+    <button class="vm-pop-close" data-pop="close" aria-label="Sulje">✕</button>`;
+  el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  pop = { ids: msgs.map((m) => m.id), timer: setTimeout(hidePop, POP_MS) };
+}
+
+function hidePop() {
+  const el = document.getElementById('vmPop');
+  clearTimeout(pop?.timer);
+  pop = null;
+  if (!el) return;
+  el.classList.remove('show');
+  setTimeout(() => !pop && (el.hidden = true), 350);
+}
+
+function onPopClick(e) {
+  const a = e.target.closest('[data-pop]')?.dataset.pop;
+  if (!a || !pop) return;
+  ctx.haptic?.('tap');
+  const ids = pop.ids;
+  hidePop();
+  if (a === 'play') enqueue(ids);
+  else ctx.log('vm', { act: 'dismiss', ids });
 }
 
 // ---------- Kartta ja tietoikkuna ----------
@@ -317,6 +355,8 @@ export function initVoiceMsg(options) {
     btn.onclick = onBtn;
     renderBtn();
   }
+  const p = document.getElementById('vmPop');
+  if (p) p.onclick = onPopClick;
 }
 
 export const voiceDebug = () => ({ url: serverUrl(), messages: inbox.messages().length, mine: mineList().length, avgKmh: Math.round(avg.value() * 3.6), ...status, ttlMin: TTL_MS / 60000 });
