@@ -378,3 +378,9 @@ body[data-nav='search'] .home-bar, body[data-nav='preview'] .home-bar, body[data
 .credit { transition: opacity .4s; }
 .credit.collapsed { opacity: 0; pointer-events: none; }
 #btnMark .mark-ico .cam-gen { width: 28px; height: 28px; display: block; }
+
+/* Kohteen lyhyt nimi kuplassa (ei kameroille), Pekka 19.12. */
+.next-tag { font: 500 18px/1 var(--font-sans); white-space: nowrap; color: var(--ink); }
+.next-tag:empty { display: none; }
+.next.alert .next-tag { color: var(--on-accent); }
+body .next { cursor: pointer; -webkit-tap-highlight-color: transparent; }

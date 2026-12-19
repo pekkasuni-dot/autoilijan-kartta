@@ -587,6 +587,8 @@ function renderNext() {
   const d = alerting ? S.lastAhead.find((x) => x.item.key === S.next.item.key)?.d ?? null : top?.d;
   card.classList.toggle('gps', isDriving() && S.gpsLost && prefs.gpsWarn);
   // Navigoidessa kortti on nopeusmittarin vieressä ja näkyy vain, kun edessä on jotain (Pekka 19.12.).
+  if (!it) delete card.dataset.key;
+  $('nextTag').textContent = '';
   card.classList.toggle('empty', !(isDriving() && S.gpsLost && prefs.gpsWarn) && (!isDriving() || S.train || !it));
 
   if (isDriving() && S.gpsLost && prefs.gpsWarn) {
@@ -628,6 +630,9 @@ function renderNext() {
   if (it.kind === 'camera') $('nextSub').textContent = [it.limit ? (navDrive ? `${it.limit} km/h` : `Valvottu ${it.limit} km/h`) : '', roadTxt(it)].filter(Boolean).join(' · ');
   else $('nextSub').textContent = [roadTxt(it), it.kind === 'camera' ? '' : place ? '' : it.title].filter(Boolean).join(' · ');
   $('nextDist').textContent = d != null ? showDist(d) : '';
+  // Pekka 19.12.: muissa kuin kameroissa lyhyt nimi kuplaan ("Onnettomuus 14 km"); napautus avaa tiedot.
+  $('nextTag').textContent = it.kind === 'camera' ? '' : KIND_STYLE[it.kind]?.label || '';
+  card.dataset.key = it.key;
 }
 
 function renderSound() {
@@ -1099,6 +1104,11 @@ async function boot() {
       mapView.setBottomInset(0);
     },
   });
+  // Kuplan napautus avaa kohteen tiedot (Pekka 19.12.), myös ajon aikana kuten valikko.
+  $('next').onclick = () => {
+    const key = $('next').dataset.key;
+    if (key && !$('next').classList.contains('empty')) renderDetails(key);
+  };
   $('hbSearch').onclick = () => nav.open();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
