@@ -120,13 +120,11 @@ export function createNav(hooks) {
     map.addSource('turn', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!map.hasImage('turn-head')) map.addImage('turn-head', arrowHead(), { pixelRatio: 2 });
     const tw = (k) => ['interpolate', ['exponential', 1.6], ['zoom'], 12, 5 * k, 16, 12 * k, 19, 26 * k];
-    map.addLayer({ id: 'turn-casing', type: 'line', source: 'turn', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
-      paint: { 'line-color': '#0B1630', 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 7, 16, 15, 19, 31] } }, before);
     map.addLayer({ id: 'turn-line', type: 'line', source: 'turn', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: { 'line-color': '#FFFFFF', 'line-width': tw(1) } }, before);
     map.addLayer({ id: 'turn-head', type: 'symbol', source: 'turn', filter: ['==', ['geometry-type'], 'Point'],
       layout: { 'icon-image': 'turn-head', 'icon-anchor': 'bottom', 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
-        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 16, 1.4, 19, 3] } }, before);
+        'icon-offset': [0, 6], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['interpolate', ['exponential', 1.6], ['zoom'], 12, 0.6, 16, 1.4, 19, 3] } }, before);
     // Tienumerot reittiviivan päälle (Pekka 19.12.: jäivät sinisen reitin alle).
     if (map.getLayer('fi_shields')) map.moveLayer('fi_shields', before);
     map.on('click', 'route-line', (e) => {
@@ -161,13 +159,13 @@ export function createNav(hooks) {
       bubbles.push(new maplibregl.Marker({ element: el, anchor: idx % 2 ? 'bottom-left' : 'bottom-right' }).setLngLat([p[1], p[0]]).addTo(map));
     });
   };
-  // Nuolen kärki: valkoinen kolmio tummalla reunalla, kärki ylöspäin (kuvan alareuna = viivan pää).
+  // Nuolen kärki: valkoinen kolmio, kärki ylöspäin. Sama valkoinen kuin varressa, ei reunaviivaa;
+  // icon-offset painaa kärjen alareunan varren päälle, jotta väliin ei jää rakoa (Pekka 19.12.).
   function arrowHead() {
     const W = 60, H = 50, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
-    g.beginPath(); g.moveTo(W / 2, 3); g.lineTo(W - 4, H - 2); g.lineTo(4, H - 2); g.closePath();
-    g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#0B1630'; g.stroke();
+    g.beginPath(); g.moveTo(W / 2, 1); g.lineTo(W - 1, H); g.lineTo(1, H); g.closePath();
     g.fillStyle = '#FFFFFF'; g.fill();
     return g.getImageData(0, 0, W, H);
   }
@@ -357,7 +355,7 @@ export function createNav(hooks) {
     const arrowAt = s && ARROW_TURNS.has(s.turn) ? s.at : -1;
     if (drive.arrowAt !== arrowAt) {
       drive.arrowAt = arrowAt;
-      setTurn(arrowAt > 0 ? turnArrow(drive.route.coords, drive.cum, arrowAt, 50, 35) : null);
+      setTurn(arrowAt > 0 ? turnArrow(drive.route.coords, drive.cum, arrowAt, 40, 26) : null);
     }
     $('nbArrow').innerHTML = arrowSvg(s?.turn);
     // Googlen tapaan luku isolla ja yksikkö pienellä ("18 km").
