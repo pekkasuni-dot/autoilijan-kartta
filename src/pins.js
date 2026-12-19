@@ -22,14 +22,21 @@ export const PIN_COLORS = {
   caravan: SIGN_BLUE,
 };
 
-function base(color, px, disc = false) {
+// Kallistettu pisara (Pekka 19.12., Googlen kameramerkin malli): ääriviiva kiertyy kärjen ympäri, kuvio pysyy pystyssä.
+// Leveämpi kangas, jotta kärki pysyy alareunan keskellä (icon-anchor bottom).
+const TILT_PAD = 22;
+export const TILT_BOTTOM = 6;
+function base(color, px, disc = false, tilt = 0) {
   const ratio = 2;
   const k = (px / W) * ratio;
+  const pad = tilt ? TILT_PAD : 0;
   const c = document.createElement('canvas');
-  c.width = Math.round(W * k);
-  c.height = Math.round((disc ? W : H) * k);
+  c.width = Math.round((W + 2 * pad) * k);
+  // Kallistetulla merkillä kärjen pyöristys menee hieman alareunan alle: 6 yksikön lisätila (kartalla icon-offset).
+  c.height = Math.round(((disc ? W : H) + (tilt ? TILT_BOTTOM : 0)) * k);
   const g = c.getContext('2d');
   g.scale(k, k);
+  if (pad) g.translate(pad, 0);
   if (disc) {
     // Tietoikkunan kuvake (Pekka 11.12.): pelkkä värillinen kiekko ja kuvio, ei pisaraa. Kiekko täyttää ruudun.
     g.beginPath();
@@ -47,18 +54,26 @@ function base(color, px, disc = false) {
   // suorina kohti kärkeä, ja kärki on pyöristetty (korkeus/leveys noin 1,16).
   const R = 27, cy = 27, th = (48 * Math.PI) / 180;
   const tx = R * Math.cos(th), ty = cy + R * Math.sin(th);
+  const rad = (tilt * Math.PI) / 180;
+  // Kärjen ympäri kierretty ääriviiva; kiekon keskipiste siirtyy samalla.
+  g.save();
+  g.translate(28, H);
+  g.rotate(rad);
+  g.translate(-28, -H);
   g.beginPath();
   g.arc(28, cy, R, th, Math.PI - th, true);
   g.arcTo(28, cy + 37.5, 28 + tx, ty, 7.5);
   g.closePath();
   g.fillStyle = '#fff';
   g.fill();
+  g.restore();
   g.shadowColor = 'transparent';
+  const ccx = 28 + (H - cy) * Math.sin(rad), ccy = H - (H - cy) * Math.cos(rad);
   g.beginPath();
-  g.arc(28, cy, 22.4, 0, Math.PI * 2);
+  g.arc(ccx, ccy, 22.4, 0, Math.PI * 2);
   g.fillStyle = color;
   g.fill();
-  g.translate(28, cy);
+  g.translate(ccx, ccy);
   g.scale(1.18, 1.18); // kuviot isommiksi (Pekka 10.12.: "aavistuksen isompia")
   return { c, g, ratio };
 }
@@ -259,8 +274,8 @@ export function drawPin(kind, px = 40) {
 }
 
 /** Kameran merkki: type speed | signal | user; limit 0 = ei tiedossa. */
-export function drawCameraPin(limit, type = 'speed', px = 40) {
-  const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px);
+export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
+  const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, false, tilt);
   if (type === 'signal') GLYPH.signal(b.g);
   else if (limit) sign(b.g, limit);
   else GLYPH.camSign(b.g); // Pekka 10.12.: raja ei tiedossa -> suomalainen kameramerkki
