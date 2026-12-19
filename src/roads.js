@@ -50,26 +50,60 @@ export function drawShield(n) {
   return { data: g.getImageData(0, 0, c.width, c.height), ratio };
 }
 
-function shieldLayer(id, minzoom, lo, hi, spacing) {
+// Pekka 17.12. ja 19.12.: kilpiä liikaa. MapLibre piirtää viivalle sijoitetun kilven jokaiseen tienpätkään erikseen
+// (tiili- ja tieosuuskohtaisesti), eikä sillä ole "sama numero kerran näkymässä" -asetusta. Siksi kilvet valitaan
+// itse: ruudulla näkyvistä teistä otetaan ehdokaspisteitä, ja samaa numeroa näytetään vain harvakseltaan
+// (lähimmät ajajaa ensin). Kilvet ovat omana GeoJSON-lähteenään 'shields'.
+export const SHIELD_SOURCE = 'shields';
+function shieldLayer() {
   return {
-    id,
+    id: 'fi_shields',
     type: 'symbol',
-    source: 'protomaps',
-    'source-layer': 'roads',
-    minzoom,
-    filter: ['all', ['in', ['get', 'kind'], ROAD_KINDS], ['!', ['has', 'is_link']], ['>=', ROAD_NUM, lo], ['<', ROAD_NUM, hi]],
+    source: SHIELD_SOURCE,
     layout: {
-      'symbol-placement': 'line',
-      'symbol-spacing': spacing,
-      'icon-image': ['concat', 'fish:', ['to-string', ROAD_NUM]],
-      'icon-rotation-alignment': 'viewport',
+      'icon-image': ['concat', 'fish:', ['to-string', ['get', 'n']]],
       'icon-size': 1,
-      // Pekka 17.12.: kilpiä liian tiheässä (sama numero muutaman sentin välein, myös ramppien kopiot) ->
-      // pitkä väli ja iso törmäysmarginaali, jolloin lähekkäiset kilvet karsiutuvat.
-      'icon-padding': 28,
-      'symbol-sort-key': ROAD_NUM,
+      'icon-padding': 6,
+      'icon-allow-overlap': false,
+      'symbol-sort-key': ['get', 'rank'],
     },
   };
+}
+
+/**
+ * Kilpien valinta ruudun pisteistä. cands = [{ n, x, y, lng, lat }] (x, y ruudun pikseleinä), origin = ajajan kohta
+ * ruudulla. Samalle numerolle vähintään minSame px väli, kaikille minAny px. -> valitut lähimmästä alkaen.
+ */
+export function pickShields(cands, { origin = [0, 0], minSame = 320, minAny = 56 } = {}) {
+  const d0 = (c) => Math.hypot(c.x - origin[0], c.y - origin[1]);
+  const sorted = cands.slice().sort((a, b) => d0(a) - d0(b));
+  const out = [];
+  for (const c of sorted) {
+    let ok = true;
+    for (const o of out) {
+      const d = Math.hypot(c.x - o.x, c.y - o.y);
+      if (d < minAny || (o.n === c.n && d < minSame)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) out.push(c);
+  }
+  return out;
+}
+
+/** Tieluokan numeroväli ja näkyvyyden alaraja: valta- ja kantatiet zoomista 9, seututiet 11. */
+export const shieldMinZoom = (n) => (n < 100 ? 9 : n < 1000 ? 11 : Infinity);
+const refNum = (v) => {
+  const n = parseInt(String(v ?? '').split(';')[0], 10);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+export const ROAD_KIND_SET = new Set(['highway', 'major_road', 'medium_road', 'minor_road']);
+/** Tien ominaisuuksista kilven numero tai 0 (ei kilpeä: ramppi, yhdystie tai tuntematon). */
+export function shieldNumber(props) {
+  if (!ROAD_KIND_SET.has(props?.kind) || props?.is_link) return 0;
+  const n = refNum(props?.shield_text ?? props?.ref);
+  return n > 0 && n < 1000 ? n : 0;
 }
 
 /**
@@ -95,6 +129,6 @@ export function roadLayers(layers) {
     out.push(l);
   }
   // Kilvet kaikkien muiden symbolien (paikannimet) alle, mutta tiemerkintöjen päälle: lisätään loppuun ennen omia tasoja.
-  out.push(shieldLayer('fi_shields_seutu', 11, 100, 1000, 600), shieldLayer('fi_shields_main', 9, 1, 100, 550));
+  out.push(shieldLayer());
   return out;
 }

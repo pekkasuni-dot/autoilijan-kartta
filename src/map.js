@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { roadLayers, drawShield } from './roads.js';
+import { roadLayers, drawShield, pickShields, shieldNumber, shieldMinZoom, SHIELD_SOURCE } from './roads.js';
 import { KIND_STYLE } from './icons.js';
 import { drawPin, drawCameraPin, drawCircleMark } from './pins.js';
 import { bigZoom, sidePairs, dedupeNear } from './declutter-pure.js';
@@ -232,6 +232,7 @@ function style(url) {
   const s = { version: 8, glyphs: `${base}fonts/{fontstack}/{range}.pbf`, sprite: `${base}sprites/dark`, sources: {}, layers: [] };
   if (url) {
     s.sources.protomaps = { type: 'vector', url: `pmtiles://${url}`, attribution: '© OpenStreetMap contributors, Protomaps' };
+    s.sources[SHIELD_SOURCE] = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     s.layers = roadLayers(layers('protomaps', FLAVOR, { lang: 'fi' }));
   } else {
     s.layers = [{ id: 'bg', type: 'background', paint: { 'background-color': BG } }];
@@ -283,6 +284,67 @@ export function createMap(container, { onPick, onUserMove, onFollow, northUp: no
     if (img) map.addImage(id, img.data, { pixelRatio: img.ratio });
   });
   if (import.meta.env.DEV) window.__map = map; // kehityspalvelimen kuvakaappauksia varten
+
+  // Tienumerokilvet (Pekka 19.12.): valitaan ruudulla näkyvistä teistä enintään sekunnin välein, samaa numeroa
+  // vain noin 40 % ruudun korkeuden välein. Ehdokkaat 110 px välein teiden varrelta.
+  let shieldAt = 0;
+  let shieldTimer = 0;
+  const updateShields = () => {
+    shieldTimer = 0;
+    shieldAt = Date.now();
+    if (!map.getSource(SHIELD_SOURCE) || !map.getSource('protomaps')) return;
+    const z = map.getZoom();
+    if (z < 9) return map.getSource(SHIELD_SOURCE).setData({ type: 'FeatureCollection', features: [] });
+    const { width: W, height: H } = map.getCanvas().getBoundingClientRect();
+    const cands = [];
+    let feats = [];
+    try {
+      feats = map.querySourceFeatures('protomaps', { sourceLayer: 'roads' });
+    } catch {
+      return;
+    }
+    for (const f of feats) {
+      const n = shieldNumber(f.properties);
+      if (!n || z < shieldMinZoom(n)) continue;
+      const g = f.geometry;
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      for (const line of lines) {
+        let acc = 55; // ensimmäinen ehdokas puolen välin päähän
+        let prev = null;
+        for (const c of line) {
+          const p = map.project(c);
+          if (prev) {
+            const seg = Math.hypot(p.x - prev.x, p.y - prev.y);
+            let t = 110 - acc;
+            while (t <= seg) {
+              const k = t / seg;
+              const x = prev.x + (p.x - prev.x) * k, y = prev.y + (p.y - prev.y) * k;
+              if (x > 20 && x < W - 20 && y > 40 && y < H - 20) cands.push({ n, x, y });
+              t += 110;
+            }
+            acc = (acc + seg) % 110;
+          }
+          prev = p;
+        }
+      }
+    }
+    const minSame = Math.max(260, 0.4 * H);
+    const picked = pickShields(cands, { origin: [W / 2, H * 0.75], minSame });
+    map.getSource(SHIELD_SOURCE).setData({
+      type: 'FeatureCollection',
+      features: picked.map((c, i) => {
+        const ll = map.unproject([c.x, c.y]);
+        return { type: 'Feature', geometry: { type: 'Point', coordinates: [ll.lng, ll.lat] }, properties: { n: c.n, rank: i } };
+      }),
+    });
+  };
+  const queueShields = () => {
+    if (shieldTimer) return;
+    shieldTimer = setTimeout(updateShields, Math.max(0, 1000 - (Date.now() - shieldAt)));
+  };
+  map.on('moveend', queueShields);
+  map.on('move', queueShields);
+  map.on('sourcedata', (e) => e.sourceId === 'protomaps' && e.isSourceLoaded && queueShields());
 
   ready.then(() => {
     for (const kind of Object.keys(KIND_STYLE)) {
