@@ -415,8 +415,15 @@ function updateTrain({ lat, lon, kmh, now }) {
   S.train = st.on;
 }
 
+// Pekka 26.12.: kameran rajoitus ei enää näy karttamerkissä, joten kameraa lähestyttäessä (alle 1,5 km) sen rajoitus
+// näytetään nopeusnäytössä, jos tien omaa rajoitusta ei tiedetä.
+const CAM_LIMIT_M = 1500;
+function camLimitAhead() {
+  const t = S.top;
+  return t && t.item?.kind === 'camera' && t.item.limit != null && t.d != null && t.d <= CAM_LIMIT_M ? t.item.limit : null;
+}
 function updateLimit({ lat, lon, heading, kmh, now }) {
-  const limit = limitAt({ lat, lon, heading, now });
+  const limit = limitAt({ lat, lon, heading, now }) ?? camLimitAhead();
   if (limit !== S.roadLimit) log('limit', { limit, kmh });
   S.roadLimit = limit;
   const over = overspeed(S.over, kmh, limit, prefs.margin);

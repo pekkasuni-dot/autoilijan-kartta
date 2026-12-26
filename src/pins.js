@@ -303,11 +303,30 @@ export function drawPin(kind, px = 40) {
 }
 
 /** Kameran merkki: type speed | signal | user; limit 0 = ei tiedossa. */
+// Pekka 26.12.: kartalla jokainen kamera kamerakuvakkeena ilman rajoituslukua (rajoitus avautuu napautuksesta ja
+// näkyy ajossa varoituksessa). Tyypin erottaa pisaran väri: keltainen nopeus-, turkoosi liikennevalo-, punainen oma kamera.
+function camGlyph(g, type) {
+  const ink = type === 'speed' ? '#111' : '#FFFFFF';
+  const bg = PIN_COLORS[type] || PIN_COLORS.speed;
+  g.fillStyle = ink;
+  g.beginPath();
+  g.roundRect(-13, -7.5, 26, 18, 3.5);
+  g.fill();
+  g.beginPath();
+  g.roundRect(-5.5, -11.5, 11, 5.5, 1.5);
+  g.fill();
+  g.beginPath();
+  g.arc(0, 1.5, 6.2, 0, Math.PI * 2);
+  g.fillStyle = bg;
+  g.fill();
+  g.beginPath();
+  g.arc(0, 1.5, 3.4, 0, Math.PI * 2);
+  g.fillStyle = ink;
+  g.fill();
+}
 export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
   const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, false, tilt);
-  if (type === 'signal') GLYPH.signal(b.g);
-  else if (limit) sign(b.g, limit);
-  else GLYPH.camSign(b.g); // Pekka 10.12.: raja ei tiedossa -> suomalainen kameramerkki
+  camGlyph(b.g, type);
   return done(b);
 }
 
@@ -315,9 +334,7 @@ export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
 export function drawDisc(kind, { limit = 0, type = 'speed', px = 44 } = {}) {
   if (kind === 'camera') {
     const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, true);
-    if (type === 'signal') GLYPH.signal(b.g);
-    else if (limit) sign(b.g, limit);
-    else GLYPH.camSign(b.g);
+    camGlyph(b.g, type);
     return done(b);
   }
   const b = base(PIN_COLORS[kind] || PIN_COLORS.disruption, px, true);
