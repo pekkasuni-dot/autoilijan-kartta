@@ -437,7 +437,13 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 .cat .kicon, .cat .kicon img { width: 28px; height: 28px; }
 .cat .kicon.cam.pin img { object-fit: contain; }
 .cat.on { background: #DCE6F7; color: #0B1630; }
-body[data-nav='search'] .cats, body[data-nav='preview'] .cats, body[data-nav='drive'] .cats { display: none; }
+body[data-nav='search'] .cats, body[data-nav='preview'] .cats { display: none; }
+/* Navigoidessa pillerit ohjebannerin alla (Pekka 26.12.: huoltoasemat reitin varrelta). */
+body[data-nav='drive'] .cats { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 8px); }
+/* Ajoaikakupla kohteen vieressä kartalla. */
+.cat-tag { display: flex; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: 15px; background: #FFFFFF; color: #0B1630;
+  font: 600 14px var(--font-sans); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.45); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cat-tag .kicon, .cat-tag .kicon img { width: 24px; height: 24px; }
 .flash { top: calc(env(safe-area-inset-top) + 58px); }
 .cat-open { color: #4CC38A !important; }
 .cat-closed { color: #F07A7A !important; }

@@ -354,6 +354,14 @@ export function createNav(hooks) {
         .catch(() => {})
         .finally(() => drive && (drive.rerouting = false));
     }
+    // Pysähdys (Pekka 26.12.: pilleririviltä "Lisää pysähdys"): perillä 50 m:n päässä, reitti jatkuu määränpäähän.
+    if (drive.stop && Math.hypot((drive.stop.lat - lat) * 110540, (drive.stop.lon - lon) * 111320 * Math.cos((lat * Math.PI) / 180)) < 50) {
+      hooks.speak?.(`Olet pysähdyspaikalla: ${drive.stop.name || ''}.`);
+      hooks.flash?.(`Pysähdys: ${drive.stop.name || ''}`);
+      hooks.log?.('nav-stop-arrive', { name: drive.stop.name });
+      drive.stop = null;
+    }
+    drive.lastPr = pr;
     const s = pr.step;
     const arrowAt = s && ARROW_TURNS.has(s.turn) ? s.at : -1;
     if (drive.arrowAt !== arrowAt) {
@@ -432,5 +440,30 @@ export function createNav(hooks) {
     if (start && routes.length) $('nvGo').click();
   }
 
-  return { open, close, onLocation, onRoute, snap, routeTo, state: () => state };
+  /** Ajon reitti pilleririville: { coords, cum, along, dest, leftDur } tai null. */
+  function routeState() {
+    if (state !== 'drive' || !drive) return null;
+    const pr = drive.lastPr;
+    return { coords: drive.route.coords, cum: drive.cum, along: pr ? drive.cum[pr.i] ?? 0 : 0, dest, leftDur: pr?.leftDur ?? drive.route.dur };
+  }
+  /** Lisää pysähdys ajon aikana: uusi reitti oma sijainti -> pysähdys -> määränpää. */
+  async function addStop(place) {
+    const from = hooks.getLoc();
+    if (state !== 'drive' || !drive || !from || !dest) return false;
+    try {
+      const rs = await fetchRoutes(from, dest, pref, place);
+      if (!rs.length || state !== 'drive') return false;
+      routes = rs;
+      sel = 0;
+      drive = { route: rs[0], cum: cumulative(rs[0].coords), hint: 0, offCount: 0, said: {}, stop: place };
+      drawRoutes();
+      hooks.log?.('nav-add-stop', { name: place.name });
+      onLocation(from);
+      return true;
+    } catch (e) {
+      hooks.log?.('nav-err', { what: 'stop', msg: String(e?.message || e) });
+      return false;
+    }
+  }
+  return { open, close, onLocation, onRoute, snap, routeTo, routeState, addStop, state: () => state };
 }

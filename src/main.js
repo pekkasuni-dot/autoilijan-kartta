@@ -29,7 +29,9 @@ import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { hoursStatus } from './hours-pure.js';
-import { fetchDriveTime, reverseGeocode } from './nav.js';
+import { fetchDriveTime, fetchDriveTimes, reverseGeocode } from './nav.js';
+import { pickAlong, fmtTag } from './cats-pure.js';
+import * as maplibregl from 'maplibre-gl';
 import { fmtDur } from './nav-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
@@ -715,7 +717,6 @@ function closeSheet() {
     mapView?.setPin(null);
   }
   $('sheet').hidden = true;
-  if (catOn) setCatOn(null);
   sheetMode = null;
   stack.length = 0;
 }
@@ -934,7 +935,7 @@ function renderCats() {
     const b = e.target.closest('.cat');
     if (!b) return;
     haptic.selection();
-    if (catOn === b.dataset.cat) return closeSheet();
+    if (catOn === b.dataset.cat) return clearCat();
     renderCat(b.dataset.cat);
   };
 }
@@ -942,46 +943,83 @@ function setCatOn(id) {
   catOn = id;
   for (const b of $('cats').querySelectorAll('.cat')) b.classList.toggle('on', b.dataset.cat === id);
 }
+// Pekka 26.12.: listan sijaan kohteet kartalle ajoajan kanssa. Navigoidessa reitin varrelta (+lisäaika), ajaessa
+// edestä samalta suunnalta 1 km:n käytävältä, paikallaan lähimmät. Kohteen napautus avaa kortin alareunaan.
+let catMarkers = [];
+let catSeq = 0;
+function clearCatMarkers() {
+  for (const m of catMarkers) m.remove();
+  catMarkers = [];
+}
 function renderCat(id) {
   const c = CATS.find((x) => x.id === id);
-  const loc = S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : (({ lng, lat }) => ({ lat, lon: lng }))(mapView.map.getCenter());
-  const near = (it) => Math.min(...it.pts.map(([a, b]) => distance(loc.lat, loc.lon, a, b)));
-  const list = [...S.places, ...S.live]
-    .filter((it) => c.kinds.includes(it.kind) && it.pts?.length)
-    .map((it) => ({ it, d: near(it) }))
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 20);
-  openSheet(
-    'cat',
-    c.label,
-    list.length
-      ? `<div class="rows" id="catList">${list
-          .map(({ it, d }, i) => {
-            const label = KIND_STYLE[it.kind]?.label || '';
-            const st = it.hours ? hoursStatus(it.hours) : null;
-            const sub = [it.title && it.title !== label ? label : '', st ? st.text.split(' · ')[0] : ''].filter(Boolean).join(' · ');
-            return `<button class="row sv-row" data-i="${i}">${iconHtml(it.kind, it)}<span class="grow"><b>${esc(it.title || label)}</b>${sub ? `<small class="${st ? (st.open ? 'cat-open' : 'cat-closed') : ''}">${esc(sub)}</small>` : ''}</span><span class="dist">${showDist(d)}</span></button>`;
-          })
-          .join('')}</div>`
-      : `<p class="empty">Ei kohteita lähellä.</p>`,
-  );
+  const seq = ++catSeq;
+  closeSheet();
+  clearCatMarkers();
   setCatOn(id);
-  if (list.length) {
-    // Kartta näyttää lähimmät (enintään 6) ja oman sijainnin.
-    const pts = list.slice(0, 6).flatMap(({ it }) => it.pts.slice(0, 1));
-    const lons = [loc.lon, ...pts.map((p) => p[1])], lats = [loc.lat, ...pts.map((p) => p[0])];
-    mapView.unfollow();
-    mapView.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: { top: 90, bottom: Math.round(innerHeight * 0.5), left: 40, right: 80 }, maxZoom: 14, duration: 600 });
-  }
-  const el = $('catList');
-  if (el)
+  const loc = S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : (({ lng, lat }) => ({ lat, lon: lng }))(mapView.map.getCenter());
+  const route = nav.routeState();
+  const moving = S.lastLoc && (S.lastLoc.speedEst ?? 0) >= 4;
+  const heading = moving ? trackHeading(track) ?? S.lastLoc.heading ?? null : null;
+  const pool = [...S.places, ...S.live].filter((it) => c.kinds.includes(it.kind) && it.pts?.length);
+  const list = pickAlong(pool, [loc.lat, loc.lon], { route, heading });
+  log('cat', { id, n: list.length, mode: route ? 'route' : heading != null ? 'ahead' : 'near' });
+  if (!list.length) return flash(`Ei ${c.label.toLowerCase()} ${route ? 'reitin varrella' : heading != null ? 'edessä' : 'lähellä'}.`);
+  const tags = list.map(({ it }) => {
+    const el = document.createElement('button');
+    el.className = 'cat-tag';
+    el.innerHTML = '<b>…</b>';
     el.onclick = (e) => {
-      const b = e.target.closest('.sv-row');
-      if (!b) return;
-      const { it } = list[Number(b.dataset.i)];
-      mapView.map.easeTo({ center: [it.pts[0][1], it.pts[0][0]], zoom: Math.max(mapView.map.getZoom(), 14), duration: 500 });
-      renderDetails(it.key);
+      e.stopPropagation();
+      haptic.selection();
+      openCatPlace(it);
     };
+    const m = new maplibregl.Marker({ element: el, anchor: 'left', offset: [16, -24] }).setLngLat([it.pts[0][1], it.pts[0][0]]).addTo(mapView.map);
+    catMarkers.push(m);
+    return el;
+  });
+  // Kartta loitontaa näyttämään kohteet ja oman sijainnin.
+  const lons = [loc.lon, ...list.map(({ it }) => it.pts[0][1])], lats = [loc.lat, ...list.map(({ it }) => it.pts[0][0])];
+  mapView.unfollow(); // navigoidessa sijaintinappi palauttaa seurannan
+  mapView.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: { top: route ? 190 : 80, bottom: 140, left: 40, right: 140 }, maxZoom: 14, duration: 700 });
+  // Ajoajat yhdellä kyselyllä; navigoidessa lisäaika "+3 min".
+  const dest = route?.dest ? { lat: route.dest.lat, lon: route.dest.lon } : null;
+  fetchDriveTimes(loc, list.map(({ it }) => ({ lat: it.pts[0][0], lon: it.pts[0][1] })), dest)
+    .then((rs) => {
+      if (seq !== catSeq) return;
+      rs.forEach((r, k) => {
+        const b = tags[k].querySelector('b');
+        b.textContent = !r ? showDist(list[k].d) : dest && r.extra != null ? fmtTag(Math.max(0, r.extra), true) : fmtTag(r.dur);
+        list[k].r = r;
+      });
+    })
+    .catch((e) => {
+      log('nav-err', { what: 'cat-times', msg: String(e?.message || e) });
+      if (seq === catSeq) tags.forEach((t, k) => (t.querySelector('b').textContent = showDist(list[k].d)));
+    });
+}
+function clearCat() {
+  catSeq++;
+  clearCatMarkers();
+  setCatOn(null);
+}
+// Kohteen kortti: navigoidessa "Lisää pysähdys", muuten tavallinen paikkaikkuna (Reittiohjeet / Aloita).
+function openCatPlace(it) {
+  renderDetails(it.key);
+  if (!nav.routeState() || !$('plRoute')) return;
+  const pl = placeOf(it);
+  $('plRoute').remove();
+  const go = $('plGo');
+  go.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Lisää pysähdys';
+  go.onclick = async () => {
+    go.disabled = true;
+    const ok = await nav.addStop(pl);
+    closeSheet();
+    if (ok) {
+      clearCat();
+      flash(`Pysähdys lisätty: ${pl.name}`);
+    } else flash('Pysähdystä ei voitu lisätä.');
+  };
 }
 
 function renderDetails(key) {

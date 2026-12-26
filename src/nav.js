@@ -29,14 +29,14 @@ export async function searchPlaces(text, focus) {
 }
 
 /** Reitit lähtöpisteestä kohteeseen. pref = 'fastest' | 'shortest'. -> parseRoutes-muoto, nopein ensin. */
-export async function fetchRoutes(from, to, pref = 'fastest') {
-  if (!ORS_KEY) return testRoutes(from, to, pref);
+export async function fetchRoutes(from, to, pref = 'fastest', via = null) {
+  if (!ORS_KEY) return via ? [joinTest(testRoutes(from, via, pref)[0], testRoutes(via, to, pref)[0])] : testRoutes(from, to, pref);
   const body = {
-    coordinates: [[from.lon, from.lat], [to.lon, to.lat]],
+    coordinates: [[from.lon, from.lat], ...(via ? [[via.lon, via.lat]] : []), [to.lon, to.lat]],
     preference: pref,
     instructions: true,
     units: 'm',
-    ...(pref === 'fastest' ? { alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.6 } } : {}),
+    ...(pref === 'fastest' && !via ? { alternative_routes: { target_count: 3, share_factor: 0.6, weight_factor: 1.6 } } : {}),
   };
   // Accept: openrouteservice hylkää pelkän application/json-otsakkeen GeoJSON-vastaukselle (406).
   const opts = { timeout: 15000, headers: { Authorization: ORS_KEY, Accept: 'application/json, application/geo+json; charset=utf-8' } };
@@ -62,12 +62,51 @@ export async function fetchDriveTime(from, to) {
   return r ? { dur: r.dur, dist: r.dist } : null;
 }
 
+/**
+ * Ajoajat (s) ja matkat (m) yhdellä matriisikyselyllä (Pekka 26.12.: pilleririvin kohteet kartalla ajoajan kanssa).
+ * Jos dest annetaan (navigointi), palautetaan myös lisäaika: oma -> kohde -> määränpää miinus oma -> määränpää.
+ * -> [{ dur, dist, extra }] samassa järjestyksessä kuin list.
+ */
+const ORS_MATRIX = 'https://api.heigit.org/openrouteservice/v2/matrix/driving-car';
+export async function fetchDriveTimes(from, list, dest = null) {
+  if (!ORS_KEY) {
+    // Testitila: linnuntie x 1,25 nopeudella 70 km/h.
+    const est = (a, b) => (Math.hypot((b.lat - a.lat) * 110540, (b.lon - a.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180)) * 1.25);
+    return list.map((p) => {
+      const dist = est(from, p);
+      const extra = dest ? ((dist + est(p, dest) - est(from, dest)) / 19.4) : null;
+      return { dur: dist / 19.4, dist, extra };
+    });
+  }
+  const locs = [from, ...list, ...(dest ? [dest] : [])].map((p) => [p.lon, p.lat]);
+  const n = list.length;
+  const body = {
+    locations: locs,
+    sources: dest ? [0, ...list.map((_, i) => i + 1)] : [0],
+    destinations: dest ? [...list.map((_, i) => i + 1), n + 1] : list.map((_, i) => i + 1),
+    metrics: ['duration', 'distance'],
+  };
+  const r = await postJson(ORS_MATRIX, body, { timeout: 12000, headers: { Authorization: ORS_KEY, Accept: 'application/json' } });
+  const D = r?.durations || [], L = r?.distances || [];
+  return list.map((_, i) => {
+    const dur = D[0]?.[i], dist = L[0]?.[i];
+    const extra = dest && D[i + 1]?.[n] != null && D[0]?.[n] != null ? dur + D[i + 1][n] - D[0][n] : null;
+    return dur == null ? null : { dur, dist, extra };
+  });
+}
+
 /** Osoite koordinaateista (merkitty kohta, Pekka 20.12.): { name, sub } tai null. */
 export async function reverseGeocode(lat, lon) {
   if (!DT_KEY) return null;
   const url = `https://api.digitransit.fi/geocoding/v1/reverse?point.lat=${lat.toFixed(6)}&point.lon=${lon.toFixed(6)}&size=1&lang=fi&layers=address,street,venue`;
   const list = parsePlaces(await getJson(url, { timeout: 8000, headers: { 'digitransit-subscription-key': DT_KEY } }));
   return list[0] ? { name: list[0].name, sub: list[0].sub } : null;
+}
+
+// Kaksi testireittiä peräkkäin (pysähdys välissä).
+function joinTest(a, b) {
+  const off = a.coords.length;
+  return { coords: [...a.coords, ...b.coords.slice(1)], dist: a.dist + b.dist, dur: a.dur + b.dur, steps: [...a.steps.slice(0, -1), ...b.steps.slice(1).map((s) => ({ ...s, at: s.at + off - 1 }))] };
 }
 
 // Testireitit: kolme kaarevaa linjaa, ohjeet muutaman kilometrin välein (vain kehitykseen).
