@@ -306,18 +306,21 @@ export function drawPin(kind, px = 40) {
 // Pekka 26.12.: kartalla jokainen kamera samana virallisen näköisenä kameraliikennemerkkinä kuin kamerakortissa
 // (keltainen neliö, musta kamera), ilman rajoituslukua. Tyypin erottaa merkin taustakiekon väri: valkoinen nopeus-,
 // turkoosi liikennevalo- ja punainen oma kamera.
-const CAM_BG = { speed: '#FFFFFF', signal: '#14B39A', user: '#E8304A' };
-function camGlyph(g) {
+const CAM_BG = { speed: '#F5A800', signal: '#14B39A', user: '#E8304A' };
+// Pekka 26.12.: merkki pyöreäksi ja kamera suuremmaksi ympyrän sisällä.
+function camGlyph(g, type = 'speed') {
   g.save();
-  g.scale(0.74, 0.74);
-  g.translate(-20, -20);
+  const r = type === 'speed' ? 18.6 : 15.6; // muilla tyypeillä värirengas näkyy keltaisen ympärillä
   g.beginPath();
-  g.roundRect(1.5, 1.5, 37, 37, 4);
+  g.arc(0, 0, r, 0, Math.PI * 2);
   g.fillStyle = '#F5A800';
   g.fill();
-  g.lineWidth = 2.2;
+  g.lineWidth = 1.4;
   g.strokeStyle = '#111';
   g.stroke();
+  const k = (r / 18.6) * 0.92;
+  g.scale(k, k);
+  g.translate(-21, -21);
   g.fillStyle = '#111';
   g.beginPath();
   g.roundRect(8, 10, 16, 22, 2.5);
@@ -337,7 +340,7 @@ function camGlyph(g) {
 }
 export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
   const b = base(CAM_BG[type] || CAM_BG.speed, px, false, tilt);
-  camGlyph(b.g);
+  camGlyph(b.g, type);
   return done(b);
 }
 
@@ -345,7 +348,7 @@ export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
 export function drawDisc(kind, { limit = 0, type = 'speed', px = 44 } = {}) {
   if (kind === 'camera') {
     const b = base(CAM_BG[type] || CAM_BG.speed, px, true);
-    camGlyph(b.g);
+    camGlyph(b.g, type);
     return done(b);
   }
   const b = base(PIN_COLORS[kind] || PIN_COLORS.disruption, px, true);
