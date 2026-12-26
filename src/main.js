@@ -1110,7 +1110,7 @@ function menuTabHtml(tab) {
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
       grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt')) +
-      grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa'), 'Ilmoituksessa on Toista-nappi; viestiä ei soiteta itsestään. Mikrofoninapilla voit nauhoittaa muille viestin, esim. "poroja tiellä". Viesti on voimassa 30 min.')
+      grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa'), 'Ilmoituksessa on Toista-nappi; viestiä ei soiteta itsestään. Puhekuplanapilla voit nauhoittaa muille viestin (enintään 10 s), esim. "poroja tiellä". Viesti on voimassa 30 min.')
     );
   if (tab === 'sound')
     return (

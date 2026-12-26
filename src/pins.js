@@ -220,21 +220,18 @@ const GLYPH = {
     g.fill(new Path2D('M-2.6 -5.6 L-1.6 -5.6 L-1.6 -2.8 L-4.6 -2.8 Z M0 -5.6 L3.8 -5.6 L5.8 -2.8 L0 -2.8 Z'));
     g.restore();
   },
-  // Kuljettajan ääniviesti: valkoinen mikrofoni.
+  // Kuljettajan ääniviesti (Pekka 26.12.): valkoinen puhekupla, jossa violetit ääniaallot.
   voice(g) {
     g.fillStyle = '#fff';
-    g.strokeStyle = '#fff';
-    g.beginPath();
-    g.roundRect(-4.5, -12, 9, 15, 4.5);
-    g.fill();
-    g.lineWidth = 2.4;
+    g.fill(new Path2D('M-8 -10h16a3.5 3.5 0 0 1 3.5 3.5v9.5a3.5 3.5 0 0 1-3.5 3.5H-0.5L-6.5 12V6.5H-8a3.5 3.5 0 0 1-3.5-3.5V-6.5A3.5 3.5 0 0 1-8 -10z'));
+    g.strokeStyle = PIN_COLORS.voice;
+    g.lineWidth = 2.2;
     g.lineCap = 'round';
     g.beginPath();
-    g.arc(0, -2, 8, 0.15 * Math.PI, 0.85 * Math.PI);
-    g.moveTo(0, 6);
-    g.lineTo(0, 11);
-    g.moveTo(-5, 11);
-    g.lineTo(5, 11);
+    for (const [x, h] of [[-5.4, 2], [-1.8, 4.2], [1.8, 3], [5.4, 1.3]]) {
+      g.moveTo(x, -1.75 - h);
+      g.lineTo(x, -1.75 + h);
+    }
     g.stroke();
   },
   disruption(g) {

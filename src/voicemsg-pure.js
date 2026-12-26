@@ -8,7 +8,7 @@
 import { distance, bearing, angleDiff } from './engine-pure.js';
 
 export const TTL_MS = 30 * 60000;
-export const MAX_REC_MS = 15000;
+export const MAX_REC_MS = 10000; // Pekka 26.12.: 10 s riittää
 export const NOTIFY_S = 15 * 60; // ilmoitus noin 15 min ennen
 export const MIN_NOTIFY_M = 2000;
 export const MAX_NOTIFY_M = 40000;
@@ -70,7 +70,7 @@ export function moderate({ transcript, durationMs = 0 }) {
 export const REJECT_FI = {
   'no-speech': 'Viestissä ei kuulunut puhetta, joten sitä ei lähetetty.',
   swear: 'Viestissä oli kirosana, joten sitä ei lähetetty.',
-  'too-long': 'Viesti oli liian pitkä (enintään 15 s).',
+  'too-long': 'Viesti oli liian pitkä (enintään 10 s).',
   rate: 'Olet lähettänyt jo monta viestiä tunnin sisällä. Yritä hetken päästä.',
   'too-big': 'Äänitiedosto oli liian suuri.',
 };

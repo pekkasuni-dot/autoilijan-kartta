@@ -1,7 +1,7 @@
 // Kuljettajien ääniviestit (Pekka 19.12.2026, prototyyppi).
 //
-// Lähetys: mikrofoninappi -> nauhoitus (enintään 15 s, toinen napautus lopettaa) -> Applen puheentunnistus tarkistaa,
-// että viestissä on puhetta eikä kirosanoja -> lähtee 5 s kuluttua, ellei nappia napauteta (peru).
+// Lähetys (Pekka 26.12.): puhekuplanappi -> nauhoitus (enintään 10 s, napautus lopettaa) -> Applen puheentunnistus
+// tarkistaa, että viestissä on puhetta eikä kirosanoja -> napin viereen valikko: Kuuntele, Uudelleen, Lähetä, Peru.
 // Paikka on se, jossa nauhoitus aloitettiin.
 // Vastaanotto: palvelimelta haetaan minuutin välein viestit noin 45 km säteeltä (alue pyöristetty 0,25° ruutuihin,
 // joten tarkkaa sijaintia ei lähetetä). Kun viesti on edessä ja noin 15 min päässä keskinopeudella, sovellus sanoo
@@ -15,7 +15,6 @@ import { createInbox, createAvgSpeed, bboxAround, moderate, REJECT_FI, sayEta, a
 
 const native = Capacitor.isNativePlatform();
 const POLL_MS = 60000;
-const SEND_DELAY_MS = 5000;
 
 const ls = {
   get: (k, d = null) => {
@@ -51,51 +50,101 @@ let lastPoll = 0;
 let polling = false;
 export const status = { lastOk: 0, errors: 0, sent: 0, lastError: '' };
 
-// ---------- Nappi ----------
-const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+// ---------- Nappi ja valikko ----------
+// Pekka 26.12.: napin kuvake puhekupla ääniaalloilla (sama kupla kartalla). Yksi napautus aloittaa, nauhoitus
+// loppuu itsestään 10 s kohdalla tai napautuksella (nappi = punainen stop, ympärillä kiertävä aikarengas).
+// Sitten napin vasemmalle aukeaa pieni valikko: Kuuntele, Uudelleen, Lähetä, Peru. Viesti lähtee vasta Lähetä-napista;
+// paikaksi tallentuu kohta, jossa ensimmäinen nauhoitus aloitettiin. Ilman valintaa viesti hylätään minuutissa.
+export const BUBBLE_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v7.5a2.5 2.5 0 0 1-2.5 2.5H11.5L7 20v-4H6.5A2.5 2.5 0 0 1 4 13.5V6a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8.6 8.6v2.8M10.9 7.2v5.6M13.2 8v4M15.5 9.1v1.8"/></svg>';
+const MIC_SVG = BUBBLE_SVG;
+const REVIEW_MS = 60000;
 let btn = null;
-let rec = null; // { phase: 'rec'|'check'|'pending'|'sending', at, loc, timer, tick, result }
+let panel = null;
+let rec = null; // { phase: 'rec'|'check'|'review'|'sending', at, loc, timer, result, why, playing }
 
 function renderBtn() {
   if (!btn) return;
   const ph = rec?.phase || 'idle';
   btn.dataset.phase = ph;
-  let label = 'Nauhoita ääniviesti muille kuljettajille';
-  let inner = MIC_SVG;
   if (ph === 'rec') {
-    const left = Math.max(0, Math.ceil((MAX_REC_MS - (Date.now() - rec.at)) / 1000));
-    inner = `<span class="vm-count">${left}</span>`;
-    label = 'Lopeta nauhoitus';
+    btn.innerHTML = `<svg class="vm-ring" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" style="animation-duration:${MAX_REC_MS}ms"/></svg><span class="vm-stop"></span>`;
+    btn.setAttribute('aria-label', 'Lopeta nauhoitus');
   } else if (ph === 'check' || ph === 'sending') {
-    inner = '<span class="vm-spin"></span>';
-    label = ph === 'check' ? 'Tarkistetaan' : 'Lähetetään';
-  } else if (ph === 'pending') {
-    const left = Math.max(0, Math.ceil((SEND_DELAY_MS - (Date.now() - rec.at)) / 1000));
-    inner = `<span class="vm-x">✕</span><span class="vm-count small">${left}</span>`;
-    label = 'Peru lähetys';
+    btn.innerHTML = '<span class="vm-spin"></span>';
+    btn.setAttribute('aria-label', ph === 'check' ? 'Tarkistetaan' : 'Lähetetään');
+  } else {
+    btn.innerHTML = BUBBLE_SVG;
+    btn.setAttribute('aria-label', ph === 'review' ? 'Ääniviesti valmis' : 'Nauhoita ääniviesti muille kuljettajille');
   }
-  btn.innerHTML = inner;
-  btn.setAttribute('aria-label', label);
+  renderPanel();
 }
 
-async function onBtn() {
+const PB = {
+  play: ['<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>', 'Kuuntele'],
+  stop: ['<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/>', 'Lopeta'],
+  redo: ['<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/>', 'Uudelleen'],
+  send: ['<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'Lähetä'],
+  cancel: ['<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', 'Peru'],
+};
+const pbtn = (act, cls = '') => `<button class="vm-pb ${cls}" data-vm="${act}" aria-label="${PB[act][1]}"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PB[act][0]}</svg></span><small>${PB[act][1]}</small></button>`;
+
+function renderPanel() {
+  if (!panel) return;
+  if (rec?.phase !== 'review') {
+    panel.classList.remove('show');
+    panel.hidden = true;
+    return;
+  }
+  const t = rec.result?.transcript;
+  panel.innerHTML = `<p class="vm-panel-txt${rec.why ? ' bad' : ''}">${rec.why ? esc(rec.whyText) : t ? `"${esc(t)}"` : ''}</p>
+    <div class="vm-panel-row">${pbtn(rec.playing ? 'stop' : 'play')}${pbtn('redo')}${rec.why ? '' : pbtn('send', 'ok')}${pbtn('cancel')}</div>`;
+  panel.hidden = false;
+  requestAnimationFrame(() => panel.classList.add('show'));
+}
+
+function endRec(msg) {
+  clearTimeout(rec?.timer);
+  if (rec?.playing) stopLocalPlay();
+  rec = null;
+  renderBtn();
+  if (msg) ctx.flash(msg, 3000, 'ok');
+}
+
+function onBtn() {
   if (!rec) return startRec();
   if (rec.phase === 'rec') return stopRec();
-  if (rec.phase === 'pending') {
-    clearTimeout(rec.timer);
-    clearInterval(rec.tick);
-    rec = null;
-    renderBtn();
-    ctx.log('vm', { act: 'cancel' });
-    ctx.flash('Ääniviesti peruttu.', 3000, 'ok');
-  }
 }
 
-async function startRec() {
+function onPanel(e) {
+  const a = e.target.closest('[data-vm]')?.dataset.vm;
+  if (!a || rec?.phase !== 'review') return;
+  ctx.haptic?.('tap');
+  ctx.log('vm', { act: a });
+  armReviewTimeout();
+  if (a === 'play') return playLocal();
+  if (a === 'stop') return stopLocalPlay();
+  if (a === 'redo') return startRec({ again: true });
+  if (a === 'send') return send();
+  if (a === 'cancel') return endRec('Ääniviesti peruttu.');
+}
+
+function armReviewTimeout() {
+  clearTimeout(rec.timer);
+  rec.timer = setTimeout(() => rec?.phase === 'review' && endRec('Ääniviesti hylättiin, koska sitä ei lähetetty minuutissa.'), REVIEW_MS);
+}
+
+async function startRec({ again = false } = {}) {
   if (!serverUrl()) return ctx.flash('Ääniviestit eivät ole vielä käytössä: palvelinta ei ole asetettu.', 6000);
-  const l = ctx.getLoc();
-  if (!l || Date.now() - l.recv > 20000) return ctx.flash('Sijainti puuttuu, joten viestiä ei voi paikantaa.', 6000, 'gps');
-  rec = { phase: 'rec', at: Date.now(), loc: { lat: l.latitude, lon: l.longitude, heading: l.heading ?? null, road: ctx.getRoad() ?? null } };
+  let loc = again ? rec?.loc : null;
+  if (!loc) {
+    const l = ctx.getLoc();
+    if (!l || Date.now() - l.recv > 20000) return ctx.flash('Sijainti puuttuu, joten viestiä ei voi paikantaa.', 6000, 'gps');
+    loc = { lat: l.latitude, lon: l.longitude, heading: l.heading ?? null, road: ctx.getRoad() ?? null };
+  }
+  if (rec?.playing) await stopLocalPlay();
+  clearTimeout(rec?.timer);
+  rec = { phase: 'rec', at: Date.now(), loc };
   renderBtn();
   try {
     await recorder.start();
@@ -106,45 +155,57 @@ async function startRec() {
     return ctx.flash(e?.code === 'denied' ? 'Mikrofonin lupa puuttuu. Salli se iPhonen asetuksista: Asetukset > Autokartta Dev > Mikrofoni.' : 'Nauhoitus ei käynnistynyt.', 8000);
   }
   ctx.haptic?.('start');
-  rec.tick = setInterval(renderBtn, 250);
   rec.timer = setTimeout(stopRec, MAX_REC_MS);
 }
 
 async function stopRec() {
   if (rec?.phase !== 'rec') return;
   clearTimeout(rec.timer);
-  clearInterval(rec.tick);
   rec.phase = 'check';
   renderBtn();
   let res;
   try {
     res = await recorder.stop();
-  } catch (e) {
+  } catch {
     rec = null;
     renderBtn();
     return ctx.flash('Nauhoitus epäonnistui.', 5000);
   }
   const why = res.recognized === false ? 'unverified' : moderate({ transcript: res.transcript, durationMs: res.durationMs });
   ctx.log('vm', { act: 'recorded', ms: res.durationMs, peakDb: res.peakDb, text: res.transcript, why });
-  if (why) {
-    rec = null;
-    renderBtn();
-    const msg = why === 'unverified' ? 'Puhetta ei voitu tarkistaa (puheentunnistus ei vastannut), joten viestiä ei lähetetty.' : REJECT_FI[why];
-    ctx.speak(msg);
-    return ctx.flash(msg, 8000);
-  }
+  // Hylätynkin voi kuunnella ja nauhoittaa uudelleen, mutta ei lähettää.
   rec.result = res;
-  rec.phase = 'pending';
-  rec.at = Date.now();
-  rec.tick = setInterval(renderBtn, 250);
-  rec.timer = setTimeout(send, SEND_DELAY_MS);
+  rec.why = why;
+  rec.whyText = why === 'unverified' ? 'Puhetta ei voitu tarkistaa. Nauhoita uudelleen.' : why ? `${REJECT_FI[why].replace(/, joten sitä ei lähetetty\.$/, '.')} Nauhoita uudelleen.` : '';
+  rec.phase = 'review';
+  armReviewTimeout();
   renderBtn();
-  ctx.flash(`Lähtee 5 s kuluttua: "${res.transcript}". Peru napauttamalla mikrofoninappia.`, SEND_DELAY_MS, 'info');
+}
+
+let localPlay = null;
+async function playLocal() {
+  const r = rec;
+  r.playing = true;
+  renderPanel();
+  const p = (localPlay = playAudio('oma', { audio: r.result.audio, mime: r.result.mime }));
+  await p.catch(() => {});
+  if (rec === r && localPlay === p) {
+    r.playing = false;
+    renderPanel();
+  }
+}
+async function stopLocalPlay() {
+  localPlay = null;
+  if (rec) rec.playing = false;
+  if (native) await ctx.Koe.stopClip().catch(() => {});
+  else webAudio?.pause();
+  renderPanel();
 }
 
 async function send() {
-  if (rec?.phase !== 'pending') return;
-  clearInterval(rec.tick);
+  if (rec?.phase !== 'review' || rec.why) return;
+  clearTimeout(rec.timer);
+  if (rec.playing) await stopLocalPlay();
   rec.phase = 'sending';
   renderBtn();
   const { loc, result } = rec;
@@ -158,11 +219,18 @@ async function send() {
     ctx.onChange();
     ctx.haptic?.('success');
     ctx.log('vm', { act: 'sent', id: r.id });
-    ctx.flash('Ääniviesti lähetetty. Se kuuluu kohti ajaville 30 minuutin ajan.', 6000, 'ok');
+    ctx.flash('Ääniviesti lähetetty. Se näkyy kohti ajaville 30 minuutin ajan.', 6000, 'ok');
   } catch (e) {
     const code = (String(e?.message || e).match(/HTTP (\d+): (\S+)/) || [])[2];
     ctx.log('vm', { act: 'send-err', msg: String(e?.message || e) });
-    ctx.flash(REJECT_FI[code] || 'Ääniviestin lähetys epäonnistui (ei yhteyttä palvelimeen).', 7000);
+    ctx.flash(REJECT_FI[code] || 'Lähetys epäonnistui (ei yhteyttä palvelimeen). Voit yrittää uudelleen.', 7000);
+    // Valikko jää auki, jotta Lähetä-nappia voi painaa uudelleen (ei silloin, kun palvelin hylkäsi viestin).
+    if (!REJECT_FI[code] && rec) {
+      rec.phase = 'review';
+      armReviewTimeout();
+      renderBtn();
+      return;
+    }
   }
   rec = null;
   renderBtn();
@@ -170,6 +238,7 @@ async function send() {
 
 // ---------- Nauhoitus ja toisto: natiivi (KoePlugin) tai selain (kehitys) ----------
 let web = null;
+let webAudio = null;
 const recorder = {
   async start() {
     if (native) return ctx.Koe.recStart({ maxMs: MAX_REC_MS });
@@ -203,10 +272,10 @@ const recorder = {
 async function playAudio(id, a) {
   // Aikaraja, ettei jono jää jumiin (esim. puhelu keskeyttää toiston).
   if (native) return Promise.race([ctx.Koe.playClip({ audio: a.audio, id }), new Promise((r) => setTimeout(r, MAX_REC_MS + 25000))]);
-  const el = new Audio(`data:${a.mime || 'audio/mp4'};base64,${a.audio}`);
+  const el = (webAudio = new Audio(`data:${a.mime || 'audio/mp4'};base64,${a.audio}`));
   el.volume = ctx.prefs.voiceVolume ?? 1;
   await new Promise((resolve) => {
-    el.onended = el.onerror = resolve;
+    el.onended = el.onerror = el.onpause = resolve;
     setTimeout(resolve, MAX_REC_MS + 3000);
     el.play().catch(resolve);
   });
@@ -351,6 +420,8 @@ export function detailHtml(key, iconHtml) {
 export function initVoiceMsg(options) {
   ctx = options;
   btn = options.button;
+  panel = document.getElementById('vmPanel');
+  if (panel) panel.onclick = onPanel;
   if (btn) {
     btn.onclick = onBtn;
     renderBtn();
