@@ -1,8 +1,10 @@
-// Tien nopeusrajoitus ajon aikana: OpenStreetMapin maxspeed-tiet haetaan Overpassista noin 6 x 7 km:n alueelta
+// Tien nopeusrajoitus ja tienumero ajon aikana. Ensisijaisesti Digiroadista (sovelluksen mukana tulevat ruudut
+// public/digiroad/, ei verkkoa); muualla ja sen aukoissa OpenStreetMapista: OpenStreetMapin maxspeed-tiet haetaan Overpassista noin 6 x 7 km:n alueelta
 // ympäriltä aina, kun auto tulee ruutuun, jonka naapurusto puuttuu. Tiet pidetään muistissa (enintään noin 30 km
 // säteellä). Myöhemmin tiedot voidaan tuoda suni-datasta valmiina (ei verkkoa ajon aikana).
 import { getJson } from './http.js';
 import { parseWays, matchLimit, matchRoad, cellOf, cellBox, nearestRoadRail } from './limits-pure.js';
+import { parseTile, preferDigiroad, tileOf } from './digiroad-pure.js';
 import { log } from './log.js';
 
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
@@ -17,6 +19,46 @@ const HOLD_MS = 8000; // rajoitus pysyy näkyvissä risteyksissä ym., kun tiet�
 const ways = new Map();
 const loaded = new Set();
 let busy = false;
+// Digiroad: ruutuluettelo (Set) ja ladatut ruudut avaimittain (null = haku kesken).
+let drIndex = null;
+let drIndexAsked = false;
+const drTiles = new Map();
+
+async function bundled(path) {
+  const r = await fetch(`./digiroad/${path}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function loadDigiroad(lat, lon) {
+  if (!drIndex) {
+    if (drIndexAsked) return;
+    drIndexAsked = true;
+    try {
+      drIndex = new Set((await bundled('index.json')).tiles);
+    } catch {
+      drIndex = new Set(); // ruutuja ei ole tässä versiossa: käytetään OpenStreetMapia
+    }
+  }
+  const { i, j } = tileOf(lat, lon);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const key = `${i + a}_${j + b}`;
+    if (!drIndex.has(key) || drTiles.has(key)) continue;
+    drTiles.set(key, null);
+    bundled(`${key}.json`).then((t) => drTiles.set(key, parseTile(t, key))).catch((e) => {
+      drIndex.delete(key);
+      drTiles.delete(key);
+      log('err', { where: 'digiroad', key, msg: String(e) });
+    });
+  }
+  for (const key of drTiles.keys()) {
+    const [a, b] = key.split('_').map(Number);
+    if (drTiles.get(key) && (Math.abs(a - i) > 2 || Math.abs(b - j) > 2)) drTiles.delete(key);
+  }
+}
+
+// Omassa ruudussa ovat kaikki sitä koskevat tiet (tie on jokaisessa ruudussa, jota sen rajaus koskee).
+const drWays = (lat, lon) => drTiles.get(tileOf(lat, lon).key) ?? [];
 let failUntil = 0;
 let server = 0;
 let last = null; // {limit, at}
@@ -67,7 +109,9 @@ export function limitAt({ lat, lon, heading, now = Date.now() }) {
   if (missing && !busy && now >= failUntil) load(lat, lon, now);
   // Paikallaan (liikennevalot): edellinen rajoitus pysyy, kun ollaan yhä samassa kohdassa (Pekka 20.12.).
   if (heading == null && last && Math.abs(last.lat - lat) < 0.0004 && Math.abs(last.lon - lon) < 0.0008) return last.limit;
-  const m = matchLimit([...ways.values()], lat, lon, heading, new Date(now));
+  loadDigiroad(lat, lon);
+  const date = new Date(now);
+  const m = preferDigiroad(matchLimit(drWays(lat, lon), lat, lon, heading, date), matchLimit([...ways.values()], lat, lon, heading, date));
   if (m) {
     last = { limit: m.limit, at: now, lat, lon };
     return m.limit;
@@ -78,7 +122,7 @@ export function limitAt({ lat, lon, heading, now = Date.now() }) {
 let lastRoad = null;
 /** Tienumero, jolla nyt ajetaan, tai null (ei tiedossa / tiellä ei numeroa). */
 export function roadAt({ lat, lon, heading, now = Date.now() }) {
-  const m = matchRoad([...ways.values()], lat, lon, heading);
+  const m = preferDigiroad(matchRoad(drWays(lat, lon), lat, lon, heading), matchRoad([...ways.values()], lat, lon, heading));
   if (m) {
     lastRoad = { ref: m.ref, name: m.name ?? null, at: now };
     return m.ref;
@@ -91,7 +135,7 @@ export function roadInfo(now = Date.now()) {
   return lastRoad && now - lastRoad.at < 30000 && (lastRoad.ref || lastRoad.name) ? { ref: lastRoad.ref, name: lastRoad.name } : null;
 }
 
-export const limitsStatus = () => ({ ways: ways.size, cells: loaded.size, failing: Date.now() < failUntil });
+export const limitsStatus = () => ({ ways: ways.size, digiroad: drTiles.size, cells: loaded.size, failing: Date.now() < failUntil });
 
 /** Lähimmän tien ja radan etäisyys, tai null, jos aluetta ei ole vielä haettu. */
 export function roadRailAt(lat, lon) {

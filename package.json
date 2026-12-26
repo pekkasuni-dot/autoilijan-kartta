@@ -8,7 +8,8 @@
     "build": "vite build",
     "test": "node --test test/*.test.js",
     "cameras": "node scripts/fetch-places.mjs",
-    "places": "node scripts/fetch-places.mjs"
+    "places": "node scripts/fetch-places.mjs",
+    "digiroad": "node scripts/fetch-digiroad.mjs"
   },
   "dependencies": {
     "@capacitor-community/background-geolocation": "1.3.1",

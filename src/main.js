@@ -1188,7 +1188,8 @@ function renderAbout() {
      <h3>Lähteet</h3>
      <p class="hint">${esc(FI_ATTR)}. Liikennetiedotteet, tietyöt ja LAM-mittaukset (ruuhka = keskinopeus alle puolet tavallisesta).</p>
      <p class="hint">Ilmatieteen laitos (CC BY 4.0): liikennesäävaroitukset (huono ajokeli).</p>
-     <p class="hint"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL): nopeuskamerat, levähdys- ja huoltoalueet sekä pohjakartta (Protomaps).</p>
+     <p class="hint"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL): nopeuskamerat, levähdys- ja huoltoalueet, pohjakartta (Protomaps) sekä nopeusrajoitukset ja tienumerot siellä, missä Digiroadia ei ole.</p>
+     <p class="hint"><a href="https://vayla.fi/vaylista/aineistot/digiroad" target="_blank" rel="noopener">Väylävirasto / Digiroad</a> (CC BY 4.0): nopeusrajoitukset ja tienumerot. Aineistoa on muokattu (yhdistetty ja tiivistetty).</p>
      <p class="hint">${esc(S.placesInfo)}</p>
      <h3>Tietosuoja</h3>
      <p class="hint">Sijainti käsitellään vain puhelimessa. Liikennetiedot haetaan Digitrafficista noin 55 km:n alueelta ja säävaroitukset Ilmatieteen laitokselta koko Suomesta, eikä ajohistoriaa lähetetä minnekään. Kehitysversio tallentaa ajolokin puhelimeen (Tiedostot > Autokartta Dev).</p>
