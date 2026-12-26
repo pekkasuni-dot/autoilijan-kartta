@@ -303,21 +303,49 @@ export function drawPin(kind, px = 40) {
 }
 
 /** Kameran merkki: type speed | signal | user; limit 0 = ei tiedossa. */
+// Pekka 26.12.: kartalla jokainen kamera samana virallisen näköisenä kameraliikennemerkkinä kuin kamerakortissa
+// (keltainen neliö, musta kamera), ilman rajoituslukua. Tyypin erottaa merkin taustakiekon väri: valkoinen nopeus-,
+// turkoosi liikennevalo- ja punainen oma kamera.
+const CAM_BG = { speed: '#FFFFFF', signal: '#14B39A', user: '#E8304A' };
+function camGlyph(g) {
+  g.save();
+  g.scale(0.74, 0.74);
+  g.translate(-20, -20);
+  g.beginPath();
+  g.roundRect(1.5, 1.5, 37, 37, 4);
+  g.fillStyle = '#F5A800';
+  g.fill();
+  g.lineWidth = 2.2;
+  g.strokeStyle = '#111';
+  g.stroke();
+  g.fillStyle = '#111';
+  g.beginPath();
+  g.roundRect(8, 10, 16, 22, 2.5);
+  g.fill();
+  g.strokeStyle = '#F5A800';
+  g.lineWidth = 1.3;
+  g.beginPath();
+  g.arc(20, 15, 2.2, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.arc(14.5, 25, 4.2, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fill(new Path2D('M25.5 13.5h1.6v15h-1.6zM28.3 15h1.6v12h-1.6zM31 18h2.8v6H31z'));
+  g.restore();
+}
 export function drawCameraPin(limit, type = 'speed', px = 40, tilt = 0) {
-  const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, false, tilt);
-  if (type === 'signal') GLYPH.signal(b.g);
-  else if (limit) sign(b.g, limit);
-  else GLYPH.camSign(b.g); // Pekka 10.12.: raja ei tiedossa -> suomalainen kameramerkki
+  const b = base(CAM_BG[type] || CAM_BG.speed, px, false, tilt);
+  camGlyph(b.g);
   return done(b);
 }
 
 /** Tietoikkunan ja listojen kuvake: pisaran sisältö ilman pisaraa (kiekko + kuvio). */
 export function drawDisc(kind, { limit = 0, type = 'speed', px = 44 } = {}) {
   if (kind === 'camera') {
-    const b = base(PIN_COLORS[type] || PIN_COLORS.speed, px, true);
-    if (type === 'signal') GLYPH.signal(b.g);
-    else if (limit) sign(b.g, limit);
-    else GLYPH.camSign(b.g);
+    const b = base(CAM_BG[type] || CAM_BG.speed, px, true);
+    camGlyph(b.g);
     return done(b);
   }
   const b = base(PIN_COLORS[kind] || PIN_COLORS.disruption, px, true);

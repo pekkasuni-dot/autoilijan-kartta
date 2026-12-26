@@ -166,7 +166,10 @@ function setAllItems() {
   const rest = S.places.filter((p) => shownKind(p.kind));
   // Sääalueet eivät ole pistevaroituksia (ei puhetta); ne näkyvät kartalla ja ajossa vaaramerkkinä (updateHazard).
   alerts.setItems([...rest, ...S.live.filter((x) => x.kind !== 'weather')]);
-  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
+  // Pilleri valittuna (Pekka 26.12.): sen lajista kartalla vain valitut kohteet, ei takana olevia.
+  const cf = S.catFilter;
+  const vis = (x) => !cf || !cf.kinds.has(x.kind) || cf.keys.has(x.key);
+  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live].filter(vis));
 }
 
 // Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
@@ -357,7 +360,10 @@ function onLocation(loc, err) {
   // Pekka 20.12.: kotona paikallaan vilahteli kohteita (esim. huoltoasema 20 km) GPS:n suuntaheilunnasta. Edessä-kohteet
   // vasta, kun on ajettu (yli 15 km/h viimeisen 3 min aikana); pysähdyksissä (valot) lista pysyy ennallaan.
   const v = r.speed ?? 0;
-  if (v >= 4) S.movedAt = now;
+  // Ajo tunnistetaan kolmesta peräkkäisestä yli 14 km/h sijainnista (yksittäinen GPS-hyppy kotona ei riitä).
+  // Toimii myös pyörällä ja mopolla; junassa varoitukset tauottaa junan tunnistus (trainState).
+  S.fastN = v >= 4 ? (S.fastN || 0) + 1 : 0;
+  if (S.fastN >= 3) S.movedAt = now;
   const recent = S.movedAt != null && now - S.movedAt < 180000;
   if (!recent) {
     S.lastAhead = [];
@@ -412,8 +418,15 @@ function updateTrain({ lat, lon, kmh, now }) {
   S.train = st.on;
 }
 
+// Pekka 26.12.: kameran rajoitus ei enää näy karttamerkissä, joten kameraa lähestyttäessä (alle 1,5 km) sen rajoitus
+// näytetään nopeusnäytössä, jos tien omaa rajoitusta ei tiedetä.
+const CAM_LIMIT_M = 1500;
+function camLimitAhead() {
+  const t = S.top;
+  return t && t.item?.kind === 'camera' && t.item.limit != null && t.d != null && t.d <= CAM_LIMIT_M ? t.item.limit : null;
+}
 function updateLimit({ lat, lon, heading, kmh, now }) {
-  const limit = limitAt({ lat, lon, heading, now });
+  const limit = limitAt({ lat, lon, heading, now }) ?? camLimitAhead();
   if (limit !== S.roadLimit) log('limit', { limit, kmh });
   S.roadLimit = limit;
   const over = overspeed(S.over, kmh, limit, prefs.margin);
@@ -475,9 +488,13 @@ function updateHazard(lat, lon) {
   }
 }
 
+const MOVING_MS = 5 * 60000;
 function renderSpeedo(kmh) {
   if (document.hidden) return;
-  const on = isDriving() && !!S.lastLoc;
+  // Pekka 26.12.: nopeus näkyy vain, kun ajo on tunnistettu (yli 14 km/h viimeisen 5 min aikana) tai navigoidaan;
+  // pelkkä sovelluksen avaaminen ei näytä sitä. Liikennevaloissa näyttö pysyy (5 min).
+  const moving = S.movedAt != null && Date.now() - S.movedAt < MOVING_MS;
+  const on = isDriving() && !!S.lastLoc && (moving || nav?.state() === 'drive');
   $('speedo').hidden = !on;
   if (!on) return;
   $('speedNow').textContent = String(kmh ?? Math.round((S.lastLoc.speedEst ?? 0) * 3.6));
@@ -963,6 +980,8 @@ function renderCat(id) {
   const heading = moving ? trackHeading(track) ?? S.lastLoc.heading ?? null : null;
   const pool = [...S.places, ...S.live].filter((it) => c.kinds.includes(it.kind) && it.pts?.length);
   const list = pickAlong(pool, [loc.lat, loc.lon], { route, heading });
+  S.catFilter = { kinds: new Set(c.kinds), keys: new Set(list.map(({ it }) => it.key)) };
+  setAllItems();
   log('cat', { id, n: list.length, mode: route ? 'route' : heading != null ? 'ahead' : 'near' });
   if (!list.length) return flash(`Ei ${c.label.toLowerCase()} ${route ? 'reitin varrella' : heading != null ? 'edessä' : 'lähellä'}.`);
   const tags = list.map(({ it }) => {
@@ -1000,6 +1019,10 @@ function renderCat(id) {
 }
 function clearCat() {
   catSeq++;
+  if (S.catFilter) {
+    S.catFilter = null;
+    setAllItems();
+  }
   clearCatMarkers();
   setCatOn(null);
 }
