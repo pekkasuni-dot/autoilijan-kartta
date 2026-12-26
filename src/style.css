@@ -427,3 +427,17 @@ body .next:not(.is-cam) .kicon, body .next:not(.is-cam) .kicon img { width: 44px
 /* Kuuntelee: punainen täytetty ympyrä ja sykkivä rengas (iOS/Google-käytäntö). */
 .ns-mic.on { background: #E8304A; color: #fff; animation: micPulse 1.3s ease-out infinite; }
 @keyframes micPulse { 0% { box-shadow: 0 0 0 0 rgba(232,48,74,.6); } 100% { box-shadow: 0 0 0 12px rgba(232,48,74,0); } }
+
+/* Pilleririvi yläreunassa (Pekka 26.12., Googlen tapaan): vieritettävä rivi, kuvake + nimi. */
+.cats { position: fixed; z-index: 6; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px); display: flex; gap: 8px; padding: 0 10px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.cats::-webkit-scrollbar { display: none; }
+.cat { flex: none; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px 0 6px; border: 0; border-radius: 19px;
+  background: #1F2A45; color: var(--ink); font: 500 15px var(--font-sans); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); -webkit-tap-highlight-color: transparent; }
+.cat .kicon, .cat .kicon img { width: 28px; height: 28px; }
+.cat .kicon.cam.pin img { object-fit: contain; }
+.cat.on { background: #DCE6F7; color: #0B1630; }
+body[data-nav='search'] .cats, body[data-nav='preview'] .cats, body[data-nav='drive'] .cats { display: none; }
+.flash { top: calc(env(safe-area-inset-top) + 58px); }
+.cat-open { color: #4CC38A !important; }
+.cat-closed { color: #F07A7A !important; }

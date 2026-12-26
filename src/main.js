@@ -118,7 +118,10 @@ export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
 const savePrefs = () => ls.set('prefs', prefs);
 // Varoitetaanko lajista: onnettomuus ja häiriö samalla kytkimellä, levähdys- ja huoltoalue samalla.
-const enabledKind = (k) => (k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
+// Pekka 26.12.: hälytetään vain kameroista (nopeus- ja liikennevalokamerat); muut kohteet löytyvät yläreunan pilleririviltä.
+// Palautus: ONLY_CAMERAS = false tuo onnettomuus-, ruuhka-, tietyö- ym. varoitukset ja niiden asetukset takaisin.
+const ONLY_CAMERAS = true;
+const enabledKind = (k) => (ONLY_CAMERAS ? false : k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
 // Leirintä- ja matkailuvaunualueet yhdellä kytkimellä (Pekka 15.12.).
 const shownKind = (k) => (k === 'caravan' ? prefs.restTypes.camp : k === 'rest' || k === 'services' || k === 'fuel' || k === 'camp' ? prefs.restTypes[k] : true);
 const fixedDistance = () => prefs.warnDist || null;
@@ -360,7 +363,7 @@ function onLocation(loc, err) {
   } else if (v >= 2) {
     S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
     const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
-    S.top = nextTracker.update({ list: wanted.length ? wanted : S.lastAhead, lat, lon, now });
+    S.top = nextTracker.update({ list: wanted.length || ONLY_CAMERAS ? wanted : S.lastAhead, lat, lon, now });
   }
 
   // Reaaliaikainen data (aikavälein, ei päällekkäin)
@@ -712,6 +715,7 @@ function closeSheet() {
     mapView?.setPin(null);
   }
   $('sheet').hidden = true;
+  if (catOn) setCatOn(null);
   sheetMode = null;
   stack.length = 0;
 }
@@ -913,6 +917,73 @@ function renderSaved() {
     };
 }
 
+// Pilleririvi yläreunassa (Pekka 26.12., Googlen tapaan): kohdelaji kuvakkeella ja nimellä, napautus listaa lähimmät.
+const CATS = [
+  { id: 'fuel', label: 'Huoltoasemat', kinds: ['fuel'] },
+  { id: 'rest', label: 'Levähdysalueet', kinds: ['rest'] },
+  { id: 'services', label: 'Huoltoalueet', kinds: ['services'] },
+  { id: 'camp', label: 'Leirintäalueet', kinds: ['camp', 'caravan'] },
+  { id: 'roadwork', label: 'Tietyöt', kinds: ['roadwork'] },
+  { id: 'accident', label: 'Onnettomuudet', kinds: ['accident', 'disruption'] },
+  { id: 'jam', label: 'Ruuhkat', kinds: ['jam'] },
+];
+let catOn = null;
+function renderCats() {
+  $('cats').innerHTML = CATS.map((c) => `<button class="cat" data-cat="${c.id}">${iconHtml(c.kinds[0])}<span>${c.label}</span></button>`).join('');
+  $('cats').onclick = (e) => {
+    const b = e.target.closest('.cat');
+    if (!b) return;
+    haptic.selection();
+    if (catOn === b.dataset.cat) return closeSheet();
+    renderCat(b.dataset.cat);
+  };
+}
+function setCatOn(id) {
+  catOn = id;
+  for (const b of $('cats').querySelectorAll('.cat')) b.classList.toggle('on', b.dataset.cat === id);
+}
+function renderCat(id) {
+  const c = CATS.find((x) => x.id === id);
+  const loc = S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : (({ lng, lat }) => ({ lat, lon: lng }))(mapView.map.getCenter());
+  const near = (it) => Math.min(...it.pts.map(([a, b]) => distance(loc.lat, loc.lon, a, b)));
+  const list = [...S.places, ...S.live]
+    .filter((it) => c.kinds.includes(it.kind) && it.pts?.length)
+    .map((it) => ({ it, d: near(it) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 20);
+  openSheet(
+    'cat',
+    c.label,
+    list.length
+      ? `<div class="rows" id="catList">${list
+          .map(({ it, d }, i) => {
+            const label = KIND_STYLE[it.kind]?.label || '';
+            const st = it.hours ? hoursStatus(it.hours) : null;
+            const sub = [it.title && it.title !== label ? label : '', st ? st.text.split(' · ')[0] : ''].filter(Boolean).join(' · ');
+            return `<button class="row sv-row" data-i="${i}">${iconHtml(it.kind, it)}<span class="grow"><b>${esc(it.title || label)}</b>${sub ? `<small class="${st ? (st.open ? 'cat-open' : 'cat-closed') : ''}">${esc(sub)}</small>` : ''}</span><span class="dist">${showDist(d)}</span></button>`;
+          })
+          .join('')}</div>`
+      : `<p class="empty">Ei kohteita lähellä.</p>`,
+  );
+  setCatOn(id);
+  if (list.length) {
+    // Kartta näyttää lähimmät (enintään 6) ja oman sijainnin.
+    const pts = list.slice(0, 6).flatMap(({ it }) => it.pts.slice(0, 1));
+    const lons = [loc.lon, ...pts.map((p) => p[1])], lats = [loc.lat, ...pts.map((p) => p[0])];
+    mapView.unfollow();
+    mapView.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: { top: 90, bottom: Math.round(innerHeight * 0.5), left: 40, right: 80 }, maxZoom: 14, duration: 600 });
+  }
+  const el = $('catList');
+  if (el)
+    el.onclick = (e) => {
+      const b = e.target.closest('.sv-row');
+      if (!b) return;
+      const { it } = list[Number(b.dataset.i)];
+      mapView.map.easeTo({ center: [it.pts[0][1], it.pts[0][0]], zoom: Math.max(mapView.map.getZoom(), 14), duration: 500 });
+      renderDetails(it.key);
+    };
+}
+
 function renderDetails(key) {
   const all = [...S.camItems, ...S.places, ...S.live];
   const it = all.find((x) => x.key === key);
@@ -970,7 +1041,7 @@ function menuTabHtml(tab) {
     return (
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
-      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat'))
+      (ONLY_CAMERAS ? '' : grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat')))
     );
   if (tab === 'sound')
     return (
@@ -1291,6 +1362,7 @@ async function boot() {
   $('hbSearch').onclick = (e) => nav.open({ voice: !!e.target.closest('#hbMic') });
   $('hbMic').hidden = !(voiceSupported() || window.__voiceDemo);
   $('hbSaved').onclick = () => renderSaved();
+  renderCats();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
   if (import.meta.env.DEV) window.__nav = nav;
