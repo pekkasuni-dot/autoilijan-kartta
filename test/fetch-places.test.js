@@ -76,8 +76,16 @@ test('kameran talvirajoitus maxspeed:conditional-tagista', () => {
 test('kameran ajosuunta omista tageista: forward/backward tien mukaan, asteet = kameran katsesuunta + 180', async () => {
   const { camDriveDir } = await import('../scripts/fetch-places.mjs');
   const roads = [{ s: 60.99, w: 25.0, n: 61.01, e: 25.0002, g: [{ lat: 60.99, lon: 25.0001 }, { lat: 61.01, lon: 25.0001 }], lim: 80, rank: 2 }];
-  assert.equal(camDriveDir({ direction: 'forward' }, 61.0, 25.0001, roads), 0);
-  assert.equal(camDriveDir({ direction: 'backward' }, 61.0, 25.0001, roads), 180);
+  // forward/backward vain, kun tien puoli tai yksisuuntaisuus vahvistaa sen (Pekka 26.12.)
+  assert.equal(camDriveDir({ direction: 'forward' }, 61.0, 25.0001, roads), null);
+  assert.equal(camDriveDir({ direction: 'forward' }, 61.0, 25.00025, roads), 0); // tolppa tien itäpuolella = pohjoiseen ajavan oikealla
+  assert.equal(camDriveDir({ direction: 'backward' }, 61.0, 25.00025, roads), null);
+  assert.equal(camDriveDir({ direction: 'backward' }, 61.0, 24.99995, roads), 180);
+  assert.equal(camDriveDir({ direction: '170' }, 61.0, 25.00025, roads), 0);
+  assert.equal(camDriveDir({ direction: '170' }, 61.0, 24.99995, roads), null); // ristiriita -> molemmat suunnat
+  const oneway = [{ ...roads[0], oneway: true }];
+  assert.equal(camDriveDir({ direction: '170' }, 61.0, 25.0001, oneway), 0);
+  assert.equal(camDriveDir({ direction: '350' }, 61.0, 25.0001, oneway), null);
   assert.equal(camDriveDir({ direction: '170' }, 61.0, 25.0001, roads), 0); // katsoo etelään -> valvoo pohjoiseen ajavia
   assert.equal(camDriveDir({ direction: 'S' }, 61.0, 25.0001, roads), 0);
   assert.equal(camDriveDir({ direction: 'abc' }, 61.0, 25.0001, roads), null);
@@ -98,4 +106,36 @@ test('leirintä- ja matkailuvaunualueet: vain nimetyt ja julkiset', () => {
   ]);
   const p = parsePlaces(fc).places;
   assert.deepEqual(p.map((x) => [x.kind, x.title]), [['camp', 'Nallikari Camping'], ['caravan', 'Vaunualue']]);
+});
+
+// Pekka 26.12.: kamera kartalla, mutta varoitus jäi tulematta. Ajetaan kameran ohi molempiin suuntiin tiellä 8.
+async function passes(elements, road = 8) {
+  const { createEngine } = await import('../src/engine-pure.js');
+  const cams = parsePlaces(build({ elements })).cameras;
+  return [1, -1].map((s) => {
+    const e = createEngine(cams);
+    let n = 0;
+    for (let k = -30; k < 30; k++) n += e.update({ latitude: 64.5 + s * k * 0.0003, longitude: 24.2, speed: 22, bearing: s > 0 ? 0 : 180, road, time: k * 1000 }).warnings.length;
+    return n;
+  });
+}
+const vt8 = (tags = {}) => ({ type: 'way', id: 9, tags: { highway: 'trunk', ref: '8', maxspeed: '80', ...tags }, geometry: [{ lat: 64.4, lon: 24.2 }, { lat: 64.6, lon: 24.2 }] });
+const pole = (lon = 24.2001, tags = {}) => ({ type: 'node', id: 1, lat: 64.5, lon, tags: { highway: 'speed_camera', ...tags } });
+const from = { type: 'node', id: 2, lat: 64.498, lon: 24.2 };
+const to = { type: 'node', id: 3, lat: 64.502, lon: 24.2 };
+const rel = (id, a, b) => ({ type: 'relation', id, tags: { enforcement: 'maxspeed' }, members: [{ type: 'node', role: 'device', ref: 1 }, { type: 'node', role: 'from', ref: a }, { type: 'node', role: 'to', ref: b }] });
+
+test('molempiin suuntiin valvova tolppa varoittaa kumpaankin suuntaan', async () => {
+  assert.deepEqual(await passes([pole(), from, to, rel(1, 2, 3), rel(2, 3, 2), vt8()]), [1, 1]);
+  assert.deepEqual(await passes([pole(), from, to, rel(1, 2, 3), vt8()]), [1, 0]);
+});
+
+test('tienumero ilman maxspeed-tagia ja kauempana tien keskilinjasta', async () => {
+  assert.deepEqual(await passes([pole(), vt8({ maxspeed: undefined })]), [1, 1]);
+  assert.deepEqual(await passes([pole(24.20094), vt8()]), [1, 1]); // 45 m
+});
+
+test('kadun kamera 45 m valtatiestä ei varoita valtatiellä', async () => {
+  const street = { type: 'way', id: 10, tags: { highway: 'residential', maxspeed: '40' }, geometry: [{ lat: 64.4, lon: 24.20095 }, { lat: 64.6, lon: 24.20095 }] };
+  assert.deepEqual(await passes([pole(24.20094), vt8(), street]), [0, 0]);
 });

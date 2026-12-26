@@ -59,8 +59,12 @@ function prune(lat, lon) {
 
 /** Nykyinen rajoitus (km/h) tai null. Käynnistää taustahaun, jos alue puuttuu. */
 export function limitAt({ lat, lon, heading, now = Date.now() }) {
-  const { key } = cellOf(lat, lon);
-  if (!loaded.has(key) && !busy && now >= failUntil) load(lat, lon, now);
+  // Haetaan etukäteen: kun yksikin naapuriruutu puuttuu, haetaan alue nykyisen ruudun ympäriltä. Aiemmin haku
+  // alkoi vasta tyhjään ruutuun tultaessa, ja haun ajan (jopa 30 s) rajoitus puuttui noin 4 km:n välein (Pekka 26.12.).
+  const { i, j } = cellOf(lat, lon);
+  let missing = false;
+  for (let a = -1; a <= 1 && !missing; a++) for (let b = -1; b <= 1; b++) if (!loaded.has(`${i + a}:${j + b}`)) { missing = true; break; }
+  if (missing && !busy && now >= failUntil) load(lat, lon, now);
   // Paikallaan (liikennevalot): edellinen rajoitus pysyy, kun ollaan yhä samassa kohdassa (Pekka 20.12.).
   if (heading == null && last && Math.abs(last.lat - lat) < 0.0004 && Math.abs(last.lon - lon) < 0.0008) return last.limit;
   const m = matchLimit([...ways.values()], lat, lon, heading, new Date(now));

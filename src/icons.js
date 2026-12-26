@@ -95,7 +95,7 @@ function discImage(kind, limit, type) {
 /** kind + valinnaisesti kohde (kameralle rajoitus ja tyyppi). */
 export function iconHtml(kind, it = null) {
   const type = it?.camType || 'speed';
-  if (kind === 'camera' && !it?.limit && type !== 'signal') return `<span class="kicon cam">${CAMERA_SIGN_SVG}</span>`;
+  // Pekka 26.12.: kamera aina kamerakuvakkeena (rajoitus näkyy tekstinä).
   try {
     return `<span class="kicon cam pin"><img src="${discImage(kind in KIND_STYLE ? kind : 'disruption', it?.limit, type)}" alt=""></span>`;
   } catch {

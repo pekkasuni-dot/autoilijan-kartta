@@ -29,7 +29,9 @@ import { createStabilizer } from './stable-pure.js';
 import { KIND_STYLE, iconHtml } from './icons.js';
 import { detailModel, rangeFi } from './details-pure.js';
 import { hoursStatus } from './hours-pure.js';
-import { fetchDriveTime, reverseGeocode } from './nav.js';
+import { fetchDriveTime, fetchDriveTimes, reverseGeocode } from './nav.js';
+import { pickAlong, fmtTag } from './cats-pure.js';
+import * as maplibregl from 'maplibre-gl';
 import { fmtDur } from './nav-pure.js';
 import { log, openLog } from './log.js';
 import { renderDev } from './dev.js';
@@ -120,7 +122,10 @@ export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
 const savePrefs = () => ls.set('prefs', prefs);
 // Varoitetaanko lajista: onnettomuus ja häiriö samalla kytkimellä, levähdys- ja huoltoalue samalla.
-const enabledKind = (k) => (k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
+// Pekka 26.12.: palvelukohteet (levähdys, huolto, leirintä) eivät hälytä; ne löytyvät yläreunan pilleririviltä.
+// Kamerat, onnettomuudet, tietyöt, ruuhkat ja ajokeli varoittavat edelleen.
+const QUIET_KINDS = new Set(['rest', 'services', 'fuel', 'camp', 'caravan']);
+const enabledKind = (k) => (QUIET_KINDS.has(k) ? false : k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
 // Leirintä- ja matkailuvaunualueet yhdellä kytkimellä (Pekka 15.12.).
 const shownKind = (k) => (k === 'caravan' ? prefs.restTypes.camp : k === 'rest' || k === 'services' || k === 'fuel' || k === 'camp' ? prefs.restTypes[k] : true);
 const fixedDistance = () => prefs.warnDist || null;
@@ -163,7 +168,10 @@ function setAllItems() {
   const rest = S.places.filter((p) => shownKind(p.kind));
   // Sääalueet eivät ole pistevaroituksia (ei puhetta); ne näkyvät kartalla ja ajossa vaaramerkkinä (updateHazard).
   alerts.setItems([...rest, ...S.live.filter((x) => x.kind !== 'weather')]);
-  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live, ...vm.items()]);
+  // Pilleri valittuna (Pekka 26.12.): sen lajista kartalla vain valitut kohteet, ei takana olevia.
+  const cf = S.catFilter;
+  const vis = (x) => !cf || !cf.kinds.has(x.kind) || cf.keys.has(x.key);
+  mapView?.setItems([...[...(prefs.camera ? S.camItems : []), ...rest, ...S.live].filter(vis), ...vm.items()]);
 }
 
 // Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
@@ -355,7 +363,10 @@ function onLocation(loc, err) {
   // Pekka 20.12.: kotona paikallaan vilahteli kohteita (esim. huoltoasema 20 km) GPS:n suuntaheilunnasta. Edessä-kohteet
   // vasta, kun on ajettu (yli 15 km/h viimeisen 3 min aikana); pysähdyksissä (valot) lista pysyy ennallaan.
   const v = r.speed ?? 0;
-  if (v >= 4) S.movedAt = now;
+  // Ajo tunnistetaan kolmesta peräkkäisestä yli 14 km/h sijainnista (yksittäinen GPS-hyppy kotona ei riitä).
+  // Toimii myös pyörällä ja mopolla; junassa varoitukset tauottaa junan tunnistus (trainState).
+  S.fastN = v >= 4 ? (S.fastN || 0) + 1 : 0;
+  if (S.fastN >= 3) S.movedAt = now;
   const recent = S.movedAt != null && now - S.movedAt < 180000;
   if (!recent) {
     S.lastAhead = [];
@@ -363,7 +374,7 @@ function onLocation(loc, err) {
   } else if (v >= 2) {
     S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
     const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
-    S.top = nextTracker.update({ list: wanted.length ? wanted : S.lastAhead, lat, lon, now });
+    S.top = nextTracker.update({ list: wanted, lat, lon, now });
   }
 
   // Reaaliaikainen data (aikavälein, ei päällekkäin)
@@ -410,8 +421,15 @@ function updateTrain({ lat, lon, kmh, now }) {
   S.train = st.on;
 }
 
+// Pekka 26.12.: kameran rajoitus ei enää näy karttamerkissä, joten kameraa lähestyttäessä (alle 1,5 km) sen rajoitus
+// näytetään nopeusnäytössä, jos tien omaa rajoitusta ei tiedetä.
+const CAM_LIMIT_M = 1500;
+function camLimitAhead() {
+  const t = S.top;
+  return t && t.item?.kind === 'camera' && t.item.limit != null && t.d != null && t.d <= CAM_LIMIT_M ? t.item.limit : null;
+}
 function updateLimit({ lat, lon, heading, kmh, now }) {
-  const limit = limitAt({ lat, lon, heading, now });
+  const limit = limitAt({ lat, lon, heading, now }) ?? camLimitAhead();
   if (limit !== S.roadLimit) log('limit', { limit, kmh });
   S.roadLimit = limit;
   const over = overspeed(S.over, kmh, limit, prefs.margin);
@@ -473,9 +491,13 @@ function updateHazard(lat, lon) {
   }
 }
 
+const MOVING_MS = 5 * 60000;
 function renderSpeedo(kmh) {
   if (document.hidden) return;
-  const on = isDriving() && !!S.lastLoc;
+  // Pekka 26.12.: nopeus näkyy vain, kun ajo on tunnistettu (yli 14 km/h viimeisen 5 min aikana) tai navigoidaan;
+  // pelkkä sovelluksen avaaminen ei näytä sitä. Liikennevaloissa näyttö pysyy (5 min).
+  const moving = S.movedAt != null && Date.now() - S.movedAt < MOVING_MS;
+  const on = isDriving() && !!S.lastLoc && (moving || nav?.state() === 'drive');
   $('speedo').hidden = !on;
   if (!on) return;
   $('speedNow').textContent = String(kmh ?? Math.round((S.lastLoc.speedEst ?? 0) * 3.6));
@@ -916,6 +938,116 @@ function renderSaved() {
     };
 }
 
+// Pilleririvi yläreunassa (Pekka 26.12., Googlen tapaan): kohdelaji kuvakkeella ja nimellä, napautus listaa lähimmät.
+const CATS = [
+  { id: 'fuel', label: 'Huoltoasemat', kinds: ['fuel'] },
+  { id: 'rest', label: 'Levähdysalueet', kinds: ['rest'] },
+  { id: 'services', label: 'Huoltoalueet', kinds: ['services'] },
+  { id: 'camp', label: 'Leirintäalueet', kinds: ['camp', 'caravan'] },
+  { id: 'roadwork', label: 'Tietyöt', kinds: ['roadwork'] },
+  { id: 'accident', label: 'Onnettomuudet', kinds: ['accident', 'disruption'] },
+  { id: 'jam', label: 'Ruuhkat', kinds: ['jam'] },
+];
+let catOn = null;
+function renderCats() {
+  $('cats').innerHTML = CATS.map((c) => `<button class="cat" data-cat="${c.id}">${iconHtml(c.kinds[0])}<span>${c.label}</span></button>`).join('');
+  $('cats').onclick = (e) => {
+    const b = e.target.closest('.cat');
+    if (!b) return;
+    haptic.selection();
+    if (catOn === b.dataset.cat) return clearCat();
+    renderCat(b.dataset.cat);
+  };
+}
+function setCatOn(id) {
+  catOn = id;
+  for (const b of $('cats').querySelectorAll('.cat')) b.classList.toggle('on', b.dataset.cat === id);
+}
+// Pekka 26.12.: listan sijaan kohteet kartalle ajoajan kanssa. Navigoidessa reitin varrelta (+lisäaika), ajaessa
+// edestä samalta suunnalta 1 km:n käytävältä, paikallaan lähimmät. Kohteen napautus avaa kortin alareunaan.
+let catMarkers = [];
+let catSeq = 0;
+function clearCatMarkers() {
+  for (const m of catMarkers) m.remove();
+  catMarkers = [];
+}
+function renderCat(id) {
+  const c = CATS.find((x) => x.id === id);
+  const seq = ++catSeq;
+  closeSheet();
+  clearCatMarkers();
+  setCatOn(id);
+  const loc = S.lastLoc ? { lat: S.lastLoc.latitude, lon: S.lastLoc.longitude } : (({ lng, lat }) => ({ lat, lon: lng }))(mapView.map.getCenter());
+  const route = nav.routeState();
+  const moving = S.lastLoc && (S.lastLoc.speedEst ?? 0) >= 4;
+  const heading = moving ? trackHeading(track) ?? S.lastLoc.heading ?? null : null;
+  const pool = [...S.places, ...S.live].filter((it) => c.kinds.includes(it.kind) && it.pts?.length);
+  const list = pickAlong(pool, [loc.lat, loc.lon], { route, heading });
+  S.catFilter = { kinds: new Set(c.kinds), keys: new Set(list.map(({ it }) => it.key)) };
+  setAllItems();
+  log('cat', { id, n: list.length, mode: route ? 'route' : heading != null ? 'ahead' : 'near' });
+  if (!list.length) return flash(`Ei ${c.label.toLowerCase()} ${route ? 'reitin varrella' : heading != null ? 'edessä' : 'lähellä'}.`);
+  const tags = list.map(({ it }) => {
+    const el = document.createElement('button');
+    el.className = 'cat-tag';
+    el.innerHTML = '<b>…</b>';
+    el.onclick = (e) => {
+      e.stopPropagation();
+      haptic.selection();
+      openCatPlace(it);
+    };
+    const m = new maplibregl.Marker({ element: el, anchor: 'left', offset: [16, -24] }).setLngLat([it.pts[0][1], it.pts[0][0]]).addTo(mapView.map);
+    catMarkers.push(m);
+    return el;
+  });
+  // Kartta loitontaa näyttämään kohteet ja oman sijainnin.
+  const lons = [loc.lon, ...list.map(({ it }) => it.pts[0][1])], lats = [loc.lat, ...list.map(({ it }) => it.pts[0][0])];
+  mapView.unfollow(); // navigoidessa sijaintinappi palauttaa seurannan
+  mapView.map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: { top: route ? 190 : 80, bottom: 140, left: 40, right: 140 }, maxZoom: 14, duration: 700 });
+  // Ajoajat yhdellä kyselyllä; navigoidessa lisäaika "+3 min".
+  const dest = route?.dest ? { lat: route.dest.lat, lon: route.dest.lon } : null;
+  fetchDriveTimes(loc, list.map(({ it }) => ({ lat: it.pts[0][0], lon: it.pts[0][1] })), dest)
+    .then((rs) => {
+      if (seq !== catSeq) return;
+      rs.forEach((r, k) => {
+        const b = tags[k].querySelector('b');
+        b.textContent = !r ? showDist(list[k].d) : dest && r.extra != null ? fmtTag(Math.max(0, r.extra), true) : fmtTag(r.dur);
+        list[k].r = r;
+      });
+    })
+    .catch((e) => {
+      log('nav-err', { what: 'cat-times', msg: String(e?.message || e) });
+      if (seq === catSeq) tags.forEach((t, k) => (t.querySelector('b').textContent = showDist(list[k].d)));
+    });
+}
+function clearCat() {
+  catSeq++;
+  if (S.catFilter) {
+    S.catFilter = null;
+    setAllItems();
+  }
+  clearCatMarkers();
+  setCatOn(null);
+}
+// Kohteen kortti: navigoidessa "Lisää pysähdys", muuten tavallinen paikkaikkuna (Reittiohjeet / Aloita).
+function openCatPlace(it) {
+  renderDetails(it.key);
+  if (!nav.routeState() || !$('plRoute')) return;
+  const pl = placeOf(it);
+  $('plRoute').remove();
+  const go = $('plGo');
+  go.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Lisää pysähdys';
+  go.onclick = async () => {
+    go.disabled = true;
+    const ok = await nav.addStop(pl);
+    closeSheet();
+    if (ok) {
+      clearCat();
+      flash(`Pysähdys lisätty: ${pl.name}`);
+    } else flash('Pysähdystä ei voitu lisätä.');
+  };
+}
+
 function renderDetails(key) {
   if (String(key).startsWith('voice:')) {
     const html = vm.detailHtml(key, iconHtml);
@@ -977,7 +1109,7 @@ function menuTabHtml(tab) {
     return (
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
-      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat')) +
+      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt')) +
       grp('Kuljettajien ääniviestit', sw('voiceMsg', prefs.voiceMsg, 'Ilmoita ääniviesteistä', 'Noin 15 min ennen paikkaa'), 'Ilmoituksessa on Toista-nappi; viestiä ei soiteta itsestään. Mikrofoninapilla voit nauhoittaa muille viestin, esim. "poroja tiellä". Viesti on voimassa 30 min.')
     );
   if (tab === 'sound')
@@ -1317,6 +1449,7 @@ async function boot() {
   $('hbSearch').onclick = (e) => nav.open({ voice: !!e.target.closest('#hbMic') });
   $('hbMic').hidden = !(voiceSupported() || window.__voiceDemo);
   $('hbSaved').onclick = () => renderSaved();
+  renderCats();
   // Nopeuspalkin leveys yhdistettyä palkkia varten (navigoinnin alapalkki, Pekka 19.12.).
   new ResizeObserver(() => document.body.style.setProperty('--speedo-w', `${Math.round($('speedo').getBoundingClientRect().width)}px`)).observe($('speedo'));
   if (import.meta.env.DEV) window.__nav = nav;

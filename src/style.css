@@ -459,3 +459,22 @@ body[data-nav='search'] #btnVoice, body[data-nav='preview'] #btnVoice { display:
 .vm-pop-play { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #FEB70C; color: #111; font-size: 26px; padding-left: 4px; }
 .vm-pop-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: var(--ink); font-size: 16px; align-self: flex-start; }
 body[data-nav='drive'] .vm-pop { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h, 0px) + 12px); }
+/* Pilleririvi yläreunassa (Pekka 26.12., Googlen tapaan): vieritettävä rivi, kuvake + nimi. */
+.cats { position: fixed; z-index: 6; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px); display: flex; gap: 8px; padding: 0 10px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.cats::-webkit-scrollbar { display: none; }
+.cat { flex: none; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px 0 6px; border: 0; border-radius: 19px;
+  background: #1F2A45; color: var(--ink); font: 500 15px var(--font-sans); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); -webkit-tap-highlight-color: transparent; }
+.cat .kicon, .cat .kicon img { width: 28px; height: 28px; }
+.cat .kicon.cam.pin img { object-fit: contain; }
+.cat.on { background: #DCE6F7; color: #0B1630; }
+body[data-nav='search'] .cats, body[data-nav='preview'] .cats { display: none; }
+/* Navigoidessa pillerit ohjebannerin alla (Pekka 26.12.: huoltoasemat reitin varrelta). */
+body[data-nav='drive'] .cats { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h) + 8px); }
+/* Ajoaikakupla kohteen vieressä kartalla. */
+.cat-tag { display: flex; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: 15px; background: #FFFFFF; color: #0B1630;
+  font: 600 14px var(--font-sans); white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.45); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cat-tag .kicon, .cat-tag .kicon img { width: 24px; height: 24px; }
+.flash { top: calc(env(safe-area-inset-top) + 58px); }
+.cat-open { color: #4CC38A !important; }
+.cat-closed { color: #F07A7A !important; }
