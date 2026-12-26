@@ -473,6 +473,7 @@ body[data-nav='search'] :is(#btnVoice, .vm-panel), body[data-nav='preview'] :is(
 .vm-pop-txt small { font-size: 13px; color: var(--ink-muted); }
 .vm-pop-q { font-size: 15px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vm-pop-play { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0; background: #FEB70C; color: #111; font-size: 26px; padding-left: 4px; }
+.vm-pop-yes { flex: none; height: 52px; padding: 0 18px; border-radius: 26px; border: 0; background: #FEB70C; color: #111; font: 700 17px var(--font-sans, system-ui); }
 .vm-pop-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: var(--ink); font-size: 16px; align-self: flex-start; }
 body[data-nav='drive'] .vm-pop { top: calc(env(safe-area-inset-top) + 8px + var(--nav-h, 0px) + 12px); }
 /* Pilleririvi yläreunassa (Pekka 26.12., Googlen tapaan): vieritettävä rivi, kuvake + nimi. */

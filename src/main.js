@@ -1222,6 +1222,11 @@ async function soundTest() {
 function onSheetClick(e) {
   const vmPlay = e.target.closest('[data-vm-play]');
   if (vmPlay) return vm.playMessage(vmPlay.dataset.vmPlay);
+  const vmOk = e.target.closest('[data-vm-confirm]');
+  if (vmOk) {
+    vmOk.remove();
+    return vm.confirmMessage(vmOk.dataset.vmConfirm);
+  }
   const tog = e.target.closest('.dt-toggle');
   if (tog) {
     // Pitkä rivi (esim. ajokelin maakunnat) auki ja kiinni paikallaan.

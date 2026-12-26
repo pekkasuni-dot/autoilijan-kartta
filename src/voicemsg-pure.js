@@ -8,6 +8,10 @@
 import { distance, bearing, angleDiff } from './engine-pure.js';
 
 export const TTL_MS = 30 * 60000;
+// Ohi ajava voi vahvistaa viestin yhä ajankohtaiseksi (Pekka 26.12.): voimassa taas 30 min vahvistuksesta,
+// mutta enintään 3 h viestin lähetyksestä, ettei vanha viesti jää kiertämään.
+export const MAX_LIFE_MS = 3 * 3600000;
+export const PASS_M = 200; // viestin kohta ohitetaan, kun ollaan tätä lähempänä
 export const MAX_REC_MS = 10000; // Pekka 26.12.: 10 s riittää
 export const NOTIFY_S = 15 * 60; // ilmoitus noin 15 min ennen
 export const MIN_NOTIFY_M = 2000;
@@ -124,6 +128,11 @@ export function sayEta(d, avgSpeed) {
   return m === 1 ? 'noin minuutin päässä' : `noin ${m} minuutin päässä`;
 }
 
+/** Uusi voimassaolo vahvistuksesta: 30 min eteenpäin, enintään 3 h lähetyksestä, ei koskaan lyhyempi kuin ennen. */
+export function confirmedExpiry({ createdAt, expiresAt }, now = Date.now()) {
+  return Math.max(expiresAt, Math.min(now + TTL_MS, createdAt + MAX_LIFE_MS));
+}
+
 /** Viestin ikä tekstinä: "juuri nyt", "5 min sitten". */
 export function ageFi(createdAt, now = Date.now()) {
   const m = Math.round((now - createdAt) / 60000);
@@ -146,16 +155,32 @@ export function bboxAround(lat, lon, radius = MAX_NOTIFY_M + 5000) {
  * Vastaanoton tila: mistä viesteistä on jo ilmoitettu. update() palauttaa viestit, joista ilmoitetaan nyt.
  * mine = omien viestien id:t (omasta ei ilmoiteta).
  */
-export function createInbox({ notified: initial = [] } = {}) {
+export function createInbox({ notified: initial = [], asked: askedInit = [] } = {}) {
   const notified = new Set(initial);
+  const asked = new Set(askedInit);
   let msgs = [];
   return {
     setMessages(list, now = Date.now()) {
       msgs = list.filter((m) => m.expiresAt > now);
       for (const id of notified) if (!msgs.some((m) => m.id === id)) notified.delete(id);
+      for (const id of asked) if (!msgs.some((m) => m.id === id)) asked.delete(id);
     },
     messages: (now = Date.now()) => msgs.filter((m) => m.expiresAt > now),
     notifiedIds: () => [...notified],
+    /** Viestit, joiden kohdan ohi ajetaan nyt (kysytään kerran, onko yhä ajankohtainen). */
+    passed({ lat, lon, speed, mine = [], now = Date.now() }) {
+      const out = [];
+      if ((speed ?? 0) < 4) return out;
+      for (const m of msgs) {
+        if (m.expiresAt <= now || asked.has(m.id) || mine.includes(m.id)) continue;
+        if (distance(lat, lon, m.lat, m.lon) <= PASS_M) {
+          asked.add(m.id);
+          out.push(m);
+        }
+      }
+      return out;
+    },
+    askedIds: () => [...asked],
     update({ lat, lon, heading, speed, avgSpeed, road = null, onRoute = null, mine = [], now = Date.now() }) {
       const out = [];
       if ((speed ?? 0) < 4 || heading == null) return out; // ei paikallaan eikä kävellen

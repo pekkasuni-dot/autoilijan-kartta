@@ -76,3 +76,21 @@ test('hakualue pyöristetään 0,25° ruutuihin', () => {
   assert.ok(b[0] < 25.4567 && b[2] > 25.4567 && b[1] < 64.9123 && b[3] > 64.9123);
   assert.ok(b[2] - b[0] <= 4 && b[3] - b[1] <= 2); // palvelimen raja
 });
+
+test('ohitus kysytään kerran 200 m:n sisällä, ei omasta', async () => {
+  const { createInbox, TTL_MS } = await import('../src/voicemsg-pure.js');
+  const now = 1e12;
+  const ib = createInbox();
+  ib.setMessages([{ id: 'a', lat: 64.8, lon: 25.5, createdAt: now, expiresAt: now + TTL_MS }, { id: 'b', lat: 64.8, lon: 25.5005, createdAt: now, expiresAt: now + TTL_MS }], now);
+  assert.deepEqual(ib.passed({ lat: 64.81, lon: 25.5, speed: 20, now }), []); // 1,1 km
+  assert.deepEqual(ib.passed({ lat: 64.8005, lon: 25.5, speed: 20, mine: ['b'], now }).map((m) => m.id), ['a']);
+  assert.deepEqual(ib.passed({ lat: 64.8, lon: 25.5, speed: 20, mine: ['b'], now }), []);
+});
+
+test('vahvistus: 30 min eteenpäin, enintään 3 h lähetyksestä', async () => {
+  const { confirmedExpiry, TTL_MS, MAX_LIFE_MS } = await import('../src/voicemsg-pure.js');
+  const t0 = 1e12;
+  assert.equal(confirmedExpiry({ createdAt: t0, expiresAt: t0 + TTL_MS }, t0 + 20 * 60000), t0 + 50 * 60000);
+  assert.equal(confirmedExpiry({ createdAt: t0, expiresAt: t0 + 170 * 60000 }, t0 + 160 * 60000), t0 + MAX_LIFE_MS);
+  assert.equal(confirmedExpiry({ createdAt: t0, expiresAt: t0 + 30 * 60000 }, t0 + 1000), t0 + 30 * 60000 + 1000);
+});

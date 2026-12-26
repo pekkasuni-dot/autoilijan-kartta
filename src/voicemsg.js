@@ -43,7 +43,7 @@ const mineList = () => ls.get('vmMine', []).filter((m) => m.exp > Date.now());
 const mineIds = () => (ls.get('vmOwn', false) ? [] : mineList().map((m) => m.id));
 
 let ctx = null; // { Koe, flash, log, haptic, getLoc, getRoad, onRoute, onChange, announce, prefs, isDriving }
-const inbox = createInbox({ notified: ls.get('vmNotified', []) });
+const inbox = createInbox({ notified: ls.get('vmNotified', []), asked: ls.get('vmAsked', []) });
 const avg = createAvgSpeed();
 const audioCache = new Map();
 let lastPoll = 0;
@@ -321,6 +321,12 @@ export function onLocation({ lat, lon, speed, heading, road, now = Date.now() })
   avg.push(speed, now);
   if (!ctx.prefs.voiceMsg) return;
   if (ctx.isDriving()) poll(lat, lon, now);
+  // Ohi ajava: kysytään kerran, onko viesti yhä ajankohtainen (Pekka 26.12.). Ei omista viesteistä.
+  const own = mineList().map((m) => m.id);
+  for (const m of inbox.passed({ lat, lon, speed, mine: own, now })) {
+    ls.set('vmAsked', inbox.askedIds());
+    if (!confirmedIds().includes(m.id)) showAsk(m);
+  }
   const hits = inbox.update({ lat, lon, heading, speed, avgSpeed: avg.value(), road, onRoute: ctx.onRoute(), mine: mineIds(), now });
   if (!hits.length) return;
   ls.set('vmNotified', inbox.notifiedIds());
@@ -368,7 +374,38 @@ function showPop(msgs, eta) {
     <button class="vm-pop-close" data-pop="close" aria-label="Sulje">✕</button>`;
   el.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
-  pop = { ids: msgs.map((m) => m.id), timer: setTimeout(hidePop, POP_MS) };
+  pop = { kind: 'notify', ids: msgs.map((m) => m.id), timer: setTimeout(hidePop, POP_MS) };
+}
+
+// Vahvistuskysymys samaan ilmoituspaikkaan, sulkeutuu 30 s jälkeen. Ei puhetta (ei turhaa juttua ohituksen jälkeen).
+function showAsk(m) {
+  const el = document.getElementById('vmPop');
+  if (!el) return;
+  clearTimeout(pop?.timer);
+  el.innerHTML = `<span class="vm-pop-ico">${MIC_SVG}</span>
+    <span class="vm-pop-txt"><b>Onko tämä yhä ajankohtainen?</b><span class="vm-pop-q">"${esc(m.transcript)}"</span><small>Kyllä = voimassa 30 min lisää</small></span>
+    <button class="vm-pop-yes" data-pop="confirm" aria-label="Kyllä, yhä ajankohtainen">Kyllä</button>
+    <button class="vm-pop-close" data-pop="close" aria-label="Sulje">✕</button>`;
+  el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  pop = { kind: 'ask', ids: [m.id], timer: setTimeout(hidePop, 30000) };
+  ctx.log('vm', { act: 'ask', id: m.id });
+}
+
+const confirmedIds = () => ls.get('vmConfirmed', []).filter((x) => inbox.messages().some((m) => m.id === x));
+export async function confirmMessage(id) {
+  try {
+    const r = await postJson(`${serverUrl()}/v1/messages/${id}/confirm`, { device: deviceId() }, { timeout: 15000 });
+    ls.set('vmConfirmed', [...confirmedIds(), id]);
+    const m = inbox.messages().find((x) => x.id === id);
+    if (m) Object.assign(m, { expiresAt: r.expiresAt, confirms: r.confirms });
+    ctx.onChange();
+    ctx.log('vm', { act: 'confirmed', id, exp: r.expiresAt });
+    ctx.flash('Kiitos! Viesti on voimassa vielä 30 minuuttia.', 4000, 'ok');
+  } catch (e) {
+    ctx.log('vm', { act: 'confirm-err', id, msg: String(e?.message || e) });
+    ctx.flash(/HTTP 404/.test(String(e)) ? 'Viesti oli jo vanhentunut.' : 'Vahvistus ei mennyt perille (ei yhteyttä).', 5000);
+  }
 }
 
 function hidePop() {
@@ -387,6 +424,7 @@ function onPopClick(e) {
   const ids = pop.ids;
   hidePop();
   if (a === 'play') enqueue(ids);
+  else if (a === 'confirm') confirmMessage(ids[0]);
   else ctx.log('vm', { act: 'dismiss', ids });
 }
 
@@ -413,7 +451,8 @@ export function detailHtml(key, iconHtml) {
   return `<div class="dt-head">${iconHtml('voice', null)}<div class="grow"><b>Kuljettajan ääniviesti</b><small>${esc(ageFi(m.createdAt))}${m.road ? ` · Tie ${esc(m.road)}` : ''}${own ? ' · oma viesti' : ''}</small></div></div>
     <p class="dt-key">"${esc(m.transcript)}"</p>
     <button class="btn primary vm-play" data-vm-play="${esc(m.id)}">▶ Toista viesti</button>
-    <p class="hint">Voimassa vielä ${left} min. Tekstin on tunnistanut puhelin, joten siinä voi olla virheitä.</p>`;
+    ${own || confirmedIds().includes(m.id) ? '' : `<button class="btn vm-play" data-vm-confirm="${esc(m.id)}">👍 Yhä ajankohtainen</button>`}
+    <p class="hint">Voimassa vielä ${left} min${m.confirms ? `, vahvistettu ${m.confirms} kertaa` : ''}. Tekstin on tunnistanut puhelin, joten siinä voi olla virheitä.</p>`;
 }
 
 // ---------- Käynnistys ----------
