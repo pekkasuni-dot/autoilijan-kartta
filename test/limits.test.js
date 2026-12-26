@@ -101,3 +101,9 @@ test('nykyinen tie: tienumero kulkusuuntaan sopivalta tieltä', async () => {
   assert.equal(matchRoad(ways, 65.005, 25.0050, 90).ref, 847);
   assert.equal(matchRoad(ways, 65.002, 25.0001, 90), null);
 });
+
+test('pitkä suora jana löytyy, vaikka kumpikin pää on yli 1 km päässä (26.12.)', () => {
+  const ways = [{ id: 1, oneway: false, tags: { maxspeed: '100' }, pts: [[65.0, 25.5], [65.04, 25.5]] }];
+  assert.equal(matchLimit(ways, 65.02, 25.5001, 0, new Date('2026-07-01'))?.limit, 100);
+  assert.equal(matchLimit(ways, 65.06, 25.5, 0, new Date('2026-07-01')), null);
+});

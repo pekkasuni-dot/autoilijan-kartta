@@ -87,7 +87,7 @@ export function nearestRoadRail(ways, lat, lon, maxD = 80) {
     const p = w.pts;
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], b = p[i];
-      if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      if (farSide(a, b, lat)) continue;
       const { d } = segInfo(lat, lon, a, b);
       if (d > maxD) continue;
       if (w.rail) rail = Math.min(rail, d);
@@ -158,6 +158,12 @@ function segInfo(lat, lon, a, b) {
   return { d: Math.hypot(px, py), brg, len: Math.sqrt(len2) };
 }
 
+// Nopea esikarsinta: jana on kokonaan yli 0,01° (noin 1 km) etelässä tai pohjoisessa. 26.12. korjaus: aiemmin
+// ohitettiin jana, jonka kumpikin pää oli yli 1 km päässä, vaikka jana kulki vierestä (pitkät suorat, esim. vt 4).
+function farSide(a, b, lat) {
+  return (a[0] - lat > 0.01 && b[0] - lat > 0.01) || (lat - a[0] > 0.01 && lat - b[0] > 0.01);
+}
+
 /** Lähin tie, jonka suunta täsmää kulkusuuntaan. Palauttaa {limit, way, d} tai null. */
 export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MATCH_M) {
   // Pekka 20.12.: paikallaan (suunta ei tiedossa) näytetään lähimmän tien rajoitus, mutta vain hyvin läheltä (15 m),
@@ -168,7 +174,7 @@ export function matchLimit(ways, lat, lon, heading, date = new Date(), maxD = MA
     const p = w.pts;
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], b = p[i];
-      if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      if (farSide(a, b, lat)) continue;
       if (w.rail) break;
       const s = segInfo(lat, lon, a, b);
       if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
@@ -194,7 +200,7 @@ export function matchRoad(ways, lat, lon, heading, maxD = 25) {
     const p = w.pts;
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], b = p[i];
-      if (Math.abs(a[0] - lat) > 0.01 && Math.abs(b[0] - lat) > 0.01) continue;
+      if (farSide(a, b, lat)) continue;
       const s = segInfo(lat, lon, a, b);
       if (s.d > maxD || s.len < 1 || (best && s.d >= best.d)) continue;
       if (angleDiff(s.brg, heading) > MATCH_DEG && angleDiff((s.brg + 180) % 360, heading) > MATCH_DEG) continue;

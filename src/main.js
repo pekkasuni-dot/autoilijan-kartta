@@ -118,10 +118,10 @@ export const prefs = { ...DEFAULT_PREFS, ...ls.get('prefs', {}) };
 prefs.restTypes = { ...DEFAULT_PREFS.restTypes, ...(prefs.restTypes || {}) };
 const savePrefs = () => ls.set('prefs', prefs);
 // Varoitetaanko lajista: onnettomuus ja häiriö samalla kytkimellä, levähdys- ja huoltoalue samalla.
-// Pekka 26.12.: hälytetään vain kameroista (nopeus- ja liikennevalokamerat); muut kohteet löytyvät yläreunan pilleririviltä.
-// Palautus: ONLY_CAMERAS = false tuo onnettomuus-, ruuhka-, tietyö- ym. varoitukset ja niiden asetukset takaisin.
-const ONLY_CAMERAS = true;
-const enabledKind = (k) => (ONLY_CAMERAS ? false : k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
+// Pekka 26.12.: palvelukohteet (levähdys, huolto, leirintä) eivät hälytä; ne löytyvät yläreunan pilleririviltä.
+// Kamerat, onnettomuudet, tietyöt, ruuhkat ja ajokeli varoittavat edelleen.
+const QUIET_KINDS = new Set(['rest', 'services', 'fuel', 'camp', 'caravan']);
+const enabledKind = (k) => (QUIET_KINDS.has(k) ? false : k === 'disruption' ? prefs.accident : k === 'services' ? prefs.rest : !!prefs[k]);
 // Leirintä- ja matkailuvaunualueet yhdellä kytkimellä (Pekka 15.12.).
 const shownKind = (k) => (k === 'caravan' ? prefs.restTypes.camp : k === 'rest' || k === 'services' || k === 'fuel' || k === 'camp' ? prefs.restTypes[k] : true);
 const fixedDistance = () => prefs.warnDist || null;
@@ -363,7 +363,7 @@ function onLocation(loc, err) {
   } else if (v >= 2) {
     S.lastAhead = [...cams, ...res.ahead].sort((a, b) => a.d - b.d);
     const wanted = S.lastAhead.filter((x) => x.item.kind === 'camera' || enabledKind(x.item.kind));
-    S.top = nextTracker.update({ list: wanted.length || ONLY_CAMERAS ? wanted : S.lastAhead, lat, lon, now });
+    S.top = nextTracker.update({ list: wanted, lat, lon, now });
   }
 
   // Reaaliaikainen data (aikavälein, ei päällekkäin)
@@ -1041,7 +1041,7 @@ function menuTabHtml(tab) {
     return (
       grp('Kamerat', sw('camera', prefs.camera, 'Nopeuskamerat') + sw('signal', prefs.signal, 'Liikennevalokamerat') + pickRow('dist', 'Varoitusetäisyys') + sw('onlySpeeding', prefs.onlySpeeding, 'Ääni vain ylinopeudella')) +
       grp('Nopeusrajoitus', sw('limitBeep', prefs.limitBeep, 'Piippaa ylinopeudesta') + pickRow('margin', 'Sallittu ylitys')) +
-      (ONLY_CAMERAS ? '' : grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt') + sw('rest', prefs.rest, 'Levähdysalueet') + sw('fuel', prefs.fuel, 'Huoltoasemat')))
+      grp('Muut varoitukset', sw('accident', prefs.accident, 'Onnettomuudet ja häiriöt') + sw('jam', prefs.jam, 'Ruuhkat') + sw('roadwork', prefs.roadwork, 'Tietyöt'))
     );
   if (tab === 'sound')
     return (
