@@ -166,7 +166,10 @@ function setAllItems() {
   const rest = S.places.filter((p) => shownKind(p.kind));
   // Sääalueet eivät ole pistevaroituksia (ei puhetta); ne näkyvät kartalla ja ajossa vaaramerkkinä (updateHazard).
   alerts.setItems([...rest, ...S.live.filter((x) => x.kind !== 'weather')]);
-  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live]);
+  // Pilleri valittuna (Pekka 26.12.): sen lajista kartalla vain valitut kohteet, ei takana olevia.
+  const cf = S.catFilter;
+  const vis = (x) => !cf || !cf.kinds.has(x.kind) || cf.keys.has(x.key);
+  mapView?.setItems([...(prefs.camera ? S.camItems : []), ...rest, ...S.live].filter(vis));
 }
 
 // Navigoinnin aikana kamerat vain reitin varrelta (Pekka 19.12.: kamera tuli toiselta tieltä).
@@ -963,6 +966,8 @@ function renderCat(id) {
   const heading = moving ? trackHeading(track) ?? S.lastLoc.heading ?? null : null;
   const pool = [...S.places, ...S.live].filter((it) => c.kinds.includes(it.kind) && it.pts?.length);
   const list = pickAlong(pool, [loc.lat, loc.lon], { route, heading });
+  S.catFilter = { kinds: new Set(c.kinds), keys: new Set(list.map(({ it }) => it.key)) };
+  setAllItems();
   log('cat', { id, n: list.length, mode: route ? 'route' : heading != null ? 'ahead' : 'near' });
   if (!list.length) return flash(`Ei ${c.label.toLowerCase()} ${route ? 'reitin varrella' : heading != null ? 'edessä' : 'lähellä'}.`);
   const tags = list.map(({ it }) => {
@@ -1000,6 +1005,10 @@ function renderCat(id) {
 }
 function clearCat() {
   catSeq++;
+  if (S.catFilter) {
+    S.catFilter = null;
+    setAllItems();
+  }
   clearCatMarkers();
   setCatOn(null);
 }
