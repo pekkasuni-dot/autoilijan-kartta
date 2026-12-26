@@ -18,7 +18,7 @@ area["ISO3166-1"="FI"][admin_level=2]->.fi;
 relation["enforcement"~"maxspeed|traffic_signals"](area.fi)->.r;
 node(r.r)->.rn;
 (.c; .rn;)->.cams;
-way(around.cams:35)["highway"]["maxspeed"]->.w;
+way(around.cams:60)["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)(_link)?$"]->.w;
 nwr["highway"~"^(rest_area|services)$"](area.fi)->.p;
 nwr["amenity"~"^(toilets|fuel|restaurant|fast_food|cafe)$"](area.fi)->.a;
 nwr["tourism"~"^(camp_site|caravan_site)$"](area.fi)->.t;
@@ -124,40 +124,59 @@ function roadIndex(els) {
   for (const e of els) {
     const g = e.geometry || [];
     const lim = limitOf(e.tags?.maxspeed);
-    if (e.type !== 'way' || g.length < 2 || lim == null) continue;
+    const cls = (e.tags?.highway || '').replace('_link', '');
+    // Myös tiet ilman maxspeed-tagia: niistä saadaan tienumero ja suunta (Pekka 26.12.: kamera kartalla, ei varoitusta).
+    if (e.type !== 'way' || g.length < 2 || (lim == null && !(cls in RANK))) continue;
     const lats = g.map((p) => p.lat), lons = g.map((p) => p.lon);
-    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, win: winterOf(e.tags), ref: refOf(e.tags?.ref), rank: RANK[(e.tags?.highway || '').replace('_link', '')] ?? 9 });
+    out.push({ s: Math.min(...lats), w: Math.min(...lons), n: Math.max(...lats), e: Math.max(...lons), g, lim, win: winterOf(e.tags), ref: refOf(e.tags?.ref), rank: RANK[cls] ?? 9, oneway: e.tags?.oneway === 'yes' || e.tags?.junction === 'roundabout' || cls === 'motorway' });
   }
   return out;
 }
-/** Lähimmän tien suunta pisteessä (tien piirtosuuntaan), tai null. */
-function roadBearing(lat, lon, roads, maxM = 35) {
+/** Lähin tie pisteessä: { d, rank, b: tien piirtosuunta, oneway, side: 1 = piste tien oikealla puolella, -1 = vasemmalla }, tai null. */
+function roadNear(lat, lon, roads, maxM = 35) {
   let best = null;
   for (const r of roads) {
     if (lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
     for (let i = 0; i < r.g.length - 1; i++) {
       const d = segDist(lat, lon, r.g[i], r.g[i + 1]);
-      if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && d < best.d))) best = { d, rank: r.rank, b: brg(r.g[i].lat, r.g[i].lon, r.g[i + 1].lat, r.g[i + 1].lon) };
+      if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && d < best.d))) {
+        const p = r.g[i], q = r.g[i + 1];
+        const cross = (q.lon - p.lon) * (lat - p.lat) - (q.lat - p.lat) * (lon - p.lon);
+        best = { d, rank: r.rank, b: brg(p.lat, p.lon, q.lat, q.lon), oneway: !!r.oneway, side: cross < 0 ? 1 : -1 };
+      }
     }
   }
-  return best ? best.b : null;
+  return best;
 }
 const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 /**
  * Valvottu ajosuunta kameran omista tageista (Pekka 12.12.: lähes kaikki näkyivät "molempiin suuntiin").
  * direction=forward/backward: tien piirtosuunta / vastasuunta. direction=<asteet> on OSM:ssä suunta, johon kamera
  * katsoo; Suomessa kamera kuvaa lähestyvät autot edestä, joten ajosuunta = asteet + 180, ja se tarkennetaan tien suuntaan.
+ * Pekka 26.12.: kartalla näkyvistä kameroista jäi varoitus tulematta. Väärä suunta mykistää kameran, joten suunta
+ * tarkistetaan tiestä (yksisuuntainen ajorata, tai tolppa ajosuunnan oikealla puolella). Ristiriita -> null eli varoitus
+ * molempiin suuntiin. forward/backward on kameroilla monitulkintainen (katse- vai ajosuunta), joten se kelpaa vain,
+ * kun tie vahvistaa sen.
  */
+const SIDE_MIN_M = 4; // tätä lähempänä tien keskilinjaa olevasta pisteestä ei päätellä puolta
 export function camDriveDir(tags, lat, lon, roads) {
   const v = String(tags?.direction ?? tags?.['camera:direction'] ?? '').trim().toLowerCase();
   if (!v) return null;
-  const rb = roadBearing(lat, lon, roads);
-  if (v === 'forward' || v === 'backward') return rb == null ? null : Math.round(v === 'forward' ? rb : rb + 180) % 360;
+  const near = roadNear(lat, lon, roads);
+  const rb = near ? near.b : null;
+  const proof = !near ? null : near.oneway ? rb : near.d >= SIDE_MIN_M ? (near.side > 0 ? rb : rb + 180) : null;
+  const agrees = (x) => proof == null || angDiff(x, proof) <= 90;
+  if (v === 'forward' || v === 'backward') {
+    if (proof == null) return null;
+    const x = v === 'forward' ? rb : rb + 180;
+    return agrees(x) ? Math.round(x) % 360 : null;
+  }
   const CARD = { n: 0, nne: 22.5, ne: 45, ene: 67.5, e: 90, ese: 112.5, se: 135, sse: 157.5, s: 180, ssw: 202.5, sw: 225, wsw: 247.5, w: 270, wnw: 292.5, nw: 315, nnw: 337.5 };
   const d = dirOf(tags) ?? CARD[v] ?? null;
   if (d == null) return null;
   const want = (d + 180) % 360;
   if (rb == null) return want;
+  if (!agrees(want)) return null;
   const pick = angDiff(rb, want) <= angDiff(rb + 180, want) ? rb : rb + 180;
   return angDiff(pick, want) <= 60 ? Math.round(pick) % 360 : want;
 }
@@ -165,14 +184,30 @@ export function camDriveDir(tags, lat, lon, roads) {
 function roadLimit(lat, lon, roads, maxM = 35) {
   let best = null;
   for (const r of roads) {
-    if (lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
+    if (r.lim == null || lat < r.s - 0.0005 || lat > r.n + 0.0005 || lon < r.w - 0.001 || lon > r.e + 0.001) continue;
     let d = Infinity;
     for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
     // Korkeimman tieluokan teistä pienin rajoitus 35 m:n sisällä: rajoitusalueen rajalla ja risteyksissä lähin
     // tienpätkä voi olla väärä (koeajo 9.12.2026: Yppärin kamera vt 8, näytti 100, oikea 80).
-    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, win: r.win, rank: r.rank, ref: r.ref };
+    if (d <= maxM && (!best || r.rank < best.rank || (r.rank === best.rank && r.lim < best.lim))) best = { d, lim: r.lim, win: r.win, rank: r.rank };
   }
-  return best ? { lim: best.lim, win: best.win, ref: best.ref } : null;
+  return best ? { lim: best.lim, win: best.win } : null;
+}
+/**
+ * Kameran tienumero: 35 m:n sisällä korkeimman tieluokan lähin numeroitu tie; muuten 60 m:iin asti lähin tie, jos se on
+ * numeroitu (tolppa kaukana leveän tien keskilinjasta, mutta ei numeroa kadun kameralle viereiseltä valtatieltä).
+ */
+function roadRef(lat, lon, roads) {
+  let close = null;
+  let any = null;
+  for (const r of roads) {
+    if (lat < r.s - 0.0006 || lat > r.n + 0.0006 || lon < r.w - 0.0016 || lon > r.e + 0.0016) continue;
+    let d = Infinity;
+    for (let i = 0; i < r.g.length - 1; i++) d = Math.min(d, segDist(lat, lon, r.g[i], r.g[i + 1]));
+    if (d <= 35 && r.ref != null && (!close || r.rank < close.rank || (r.rank === close.rank && d < close.d))) close = { d, rank: r.rank, ref: r.ref };
+    if (d <= 60 && (!any || d < any.d)) any = { d, ref: r.ref };
+  }
+  return close?.ref ?? any?.ref ?? null;
 }
 const pt = (lat, lon) => ({ type: 'Point', coordinates: [+lon.toFixed(6), +lat.toFixed(6)] });
 const PALVELU = { toilets: 'wc', fuel: 'polttoaine', restaurant: 'ruoka', fast_food: 'ruoka', cafe: 'kahvila' };
@@ -183,12 +218,18 @@ export function build(osm, now = new Date()) {
   const nodes = new Map(els.filter((e) => e.type === 'node').map((e) => [e.id, e]));
   const roads = roadIndex(els);
   const feats = [];
-  const seen = new Set();
+  const seen = new Map(); // sijainti -> kameran ominaisuudet
   const addCam = (oid, lat, lon, tags, relTags, ajo) => {
     const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-    if (seen.has(key)) return;
-    seen.add(key);
+    const old = seen.get(key);
+    if (old) {
+      // Sama tolppa kahdessa valvontarelaatiossa (kumpikin ajosuunta, Pekka 26.12.): aiemmin toinen suunta hävisi ja
+      // jäi ilman varoitusta. Eri tai tuntematon suunta -> varoitus molempiin suuntiin.
+      if (relTags && old.ajosuunta != null && (ajo == null || angDiff(ajo, old.ajosuunta) > 45)) delete old.ajosuunta;
+      return;
+    }
     const p = { laji: 'nopeuskamera', osm: oid };
+    seen.set(key, p);
     // Liikennevalokamera (OSM enforcement=traffic_signals), Pekka 9.12.2026: oma merkki.
     if (/traffic_signals/.test(relTags?.enforcement || tags?.enforcement || '')) p.valvonta = 'liikennevalo';
     const d = dirOf(tags);
@@ -196,10 +237,10 @@ export function build(osm, now = new Date()) {
     ajo ??= camDriveDir(tags, lat, lon, roads);
     if (ajo != null) p.ajosuunta = Math.round(ajo) % 360;
     const own = limitOf(tags?.maxspeed) ?? limitOf(relTags?.maxspeed);
-    const near = roadLimit(lat, lon, roads);
-    const road = own == null ? near : null;
+    const road = own == null ? roadLimit(lat, lon, roads) : null;
+    const tie = roadRef(lat, lon, roads);
     // Tienumero (Pekka 17.12.: varoitus tuli toisen tien kamerasta) -> sovellus varoittaa vain samalla tiellä.
-    if (near?.ref != null) p.tie = near.ref;
+    if (tie != null) p.tie = tie;
     const lim = own ?? road?.lim ?? null;
     const win = own != null ? winterOf(tags) ?? winterOf(relTags) : road?.win ?? null;
     if (lim != null) p.rajoitus = lim;
